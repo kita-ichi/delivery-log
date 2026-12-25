@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- 元の「カーメンテ」と見分けられるよう、地色を反転した円マーク -->
+  <rect width="512" height="512" fill="#F5A524"/>
+  <circle cx="256" cy="256" r="150" fill="#1F2B3A"/>
+  <path d="M196 172L256 252L316 172M256 252V346M204 266H308M204 304H308" fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.log
+*.local
+.env
+.claude/
+# 手元だけに置くもの(公開しない)
+/README.md
+/pack.py
+/upload_folder.txt
+/起動.bat
+*.zip
+*.json.bak
+*backup*.json
