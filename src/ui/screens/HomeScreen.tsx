@@ -24,6 +24,7 @@ import { MaintenanceWorkRow } from '../maintenance'
 import { ReminderBar, ReminderUpcomingRow } from '../reminders'
 import { FuelIcon, WrenchIcon } from '../icons'
 import { costRates, summarizeMonth } from '../../logic/vehicleCost'
+import { earningRates } from '../../logic/earningParts'
 import { ShiftButton, useDeliveryData } from './EarningScreens'
 import { PhotoFill, firstUsableSize, usePhotoLoadState, useVehiclePhoto } from '../photo'
 import { HERO_FRAME } from '../../logic/photoEditor'
@@ -82,6 +83,13 @@ export function HomeScreen() {
       summarizeMonth(
         delivery.earnings.filter((r) => r.date.startsWith(todayString().slice(0, 7))),
         costRates(delivery.fuels, delivery.costs),
+      ),
+    [delivery],
+  )
+  const rates = useMemo(
+    () =>
+      earningRates(
+        (delivery?.earnings ?? []).filter((r) => r.date.startsWith(todayString().slice(0, 7))),
       ),
     [delivery],
   )
@@ -243,6 +251,9 @@ export function HomeScreen() {
               <div className="sub num">
                 売上 {fmtYen(month?.amount)} ・ 車両費を引いた残り{' '}
                 {month && month.recordCount > 0 ? fmtYen(month.net) : '¥ —'}
+              </div>
+              <div className="num" style={{ fontWeight: 700 }}>
+                時給 {fmtYen(rates.hourly)} ・ 1件 {fmtYen(rates.perOrder)}
               </div>
             </div>
           </button>

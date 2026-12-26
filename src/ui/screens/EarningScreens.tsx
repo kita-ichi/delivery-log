@@ -2,12 +2,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { EarningRecord, FuelRecord, VehicleCostItem } from '../../types/models'
 import { deliveryRepository, fuelRecordRepository } from '../../db/repositories'
-import { SERVICES, WEATHERS, partsOf, sumByService, totalParts } from '../../logic/earningParts'
+import {
+  SERVICES,
+  WEATHERS,
+  earningRates,
+  partsOf,
+  perHour,
+  perOrder,
+  sumByService,
+  totalParts,
+  type EarningRates,
+} from '../../logic/earningParts'
 import { costRates, distanceCost, shiftMonth, summarizeMonth } from '../../logic/vehicleCost'
 import { useApp } from '../AppContext'
 import { ConfirmDialog, Fab, ListAppBar, ModalAppBar, TargetVehicleRow } from '../components'
 import { fmtDateFull, fmtInt, fmtMonthDay, fmtWeekday, fmtYen, fmtYm, todayString } from '../format'
 import { ChevronRightIcon, YenIcon } from '../icons'
+import { serviceEdge, serviceFill, serviceOutline } from '../serviceColors'
 import {
   breakMinutesOf,
   elapsedMinutes,
@@ -49,6 +60,23 @@ export function useDeliveryData(): DeliveryData | null {
 
 const fmtMinutes = (m: number) => `${Math.floor(m / 60)}時間${m % 60}分`
 
+/** 時給と1件の単価を大きく出すカード */
+function RateCard({ rates, note }: { rates: EarningRates; note: string }) {
+  return (
+    <div className="card card-pad ratecard">
+      <div>
+        <span className="sub">時給</span>
+        <b className="num">{fmtYen(rates.hourly)}</b>
+      </div>
+      <div>
+        <span className="sub">1件の単価</span>
+        <b className="num">{fmtYen(rates.perOrder)}</b>
+      </div>
+      <div className="sub wide">{note}</div>
+    </div>
+  )
+}
+
 /* ================================================== 月のまとめと一覧 */
 
 export function EarningListScreen() {
@@ -63,7 +91,12 @@ export function EarningListScreen() {
     [data, month],
   )
   const sum = useMemo(() => summarizeMonth(list, rates), [list, rates])
-  const services = useMemo(() => sumByService(list), [list])
+  const services = useMemo(
+    () => sumByService(list).map((s) => ({ ...s, rates: earningRates(list, s.service) })),
+    [list],
+  )
+  const total = useMemo(() => earningRates(list), [list])
+  const mixed = list.some((r) => partsOf(r).length > 1)
 
   return (
     <section className="screen">
@@ -101,6 +134,38 @@ export function EarningListScreen() {
 
       <div className="body-pad" style={{ gap: 12 }}>
         <ShiftButton />
+        {list.length > 0 && (
+          <RateCard rates={total} note="この月の平均(休憩を除く・車両費は引く前)" />
+        )}
+        {services.length > 0 && (
+          <div className="card card-pad">
+            <h2 className="card-h" style={{ margin: 0 }}>
+              サービスごと
+            </h2>
+            {services.map((s) => (
+              <div key={s.service} className="svcrow" style={serviceEdge(s.service)}>
+                <div>
+                  <b>{s.service}</b>
+                  <b className="num">{fmtYen(s.amount)}</b>
+                </div>
+                <div className="num">
+                  <span>
+                    時給 <b>{fmtYen(s.rates.hourly)}</b>
+                  </span>
+                  <span>
+                    1件 <b>{fmtYen(s.rates.perOrder)}</b>
+                  </span>
+                  <span className="sub">{s.count === null ? '件数 —' : `${s.count}件`}</span>
+                </div>
+              </div>
+            ))}
+            {mixed && (
+              <p className="sub" style={{ margin: '10px 0 0' }}>
+                サービスごとの時給は、1つのサービスだけで稼働した記録から計算しています。同時に使った稼働は、時間を分けられないため入れていません。
+              </p>
+            )}
+          </div>
+        )}
         {data && rates.fuelPerKm === null && (
           <div className="warnchip standalone">
             ガソリン代はまだ引いていません。金額を入れた満タン給油が2回たまると計算します。
@@ -127,22 +192,6 @@ export function EarningListScreen() {
           </div>
         </div>
 
-        {services.length > 1 && (
-          <div className="card card-pad">
-            <h2 className="card-h" style={{ margin: '0 0 8px' }}>
-              サービスごとの売上
-            </h2>
-            {services.map((s) => (
-              <div key={s.service} className="svcrow">
-                <span>{s.service}</span>
-                <span className="num">
-                  {s.count !== null && <span className="sub">{s.count}件 ・ </span>}
-                  <b>{fmtYen(s.amount)}</b>
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
 
         <div className="list">
           <button className="row" onClick={() => navigate({ name: 'costs' })}>
@@ -179,9 +228,19 @@ export function EarningListScreen() {
                     <div className="num" style={{ fontWeight: 700 }}>
                       {fmtYen(r.amount)}
                     </div>
+                    <div>
+                      {partsOf(r).map((p) => (
+                        <span key={p.service} className="svctag" style={serviceFill(p.service)}>
+                          {p.service}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="num" style={{ fontSize: 13, fontWeight: 700 }}>
+                      時給 {fmtYen(perHour(r.amount, r.minutes))} ・ 1件{' '}
+                      {fmtYen(perOrder(r.amount, r.count))}
+                    </div>
                     <div className="sub num">
                       {[
-                        r.service,
                         r.count !== null ? `${r.count}件` : null,
                         r.distanceKm !== null ? `${r.distanceKm}km` : null,
                         r.minutes !== null ? fmtMinutes(r.minutes) : null,
@@ -515,8 +574,10 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
     )
   const setPart = (service: string, patch: Partial<PartInput>) =>
     setParts((list) => list.map((p) => (p.service === service ? { ...p, ...patch } : p)))
+  // 選択肢から消えた天気も、その記録にあれば出す
+  const weathers = [...WEATHERS, ...(original?.weather ?? []).filter((w) => !WEATHERS.includes(w))]
   const toggleWeather = (w: string) =>
-    setWeather((list) => WEATHERS.filter((x) => (x === w ? !list.includes(x) : list.includes(x))))
+    setWeather((list) => weathers.filter((x) => (x === w ? !list.includes(x) : list.includes(x))))
   const noAmount = parts.find((p) => num(p.amount) === null)
   const startOdo = num(form.startOdo)
   const endOdo = num(form.endOdo)
@@ -555,6 +616,14 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
                           ? `${noAmount.service}の売上を入れてください(使わなかったら選択を外す)`
                           : '必須は売上だけです'
                         : null
+
+  /** 入力が正しいときだけ、その場で時給と単価を見せるための合計 */
+  const entered =
+    error === null
+      ? totalParts(
+          parts.map((p) => ({ service: p.service, amount: num(p.amount)!, count: num(p.count) })),
+        )
+      : null
 
   const save = async () => {
     if (error || saving) return
@@ -675,6 +744,7 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
               <button
                 key={s}
                 className={`chip${on ? ' active' : ''}`}
+                style={on ? serviceFill(s) : serviceOutline(s)}
                 aria-pressed={on}
                 onClick={() => toggleService(s)}
               >
@@ -684,7 +754,13 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
           })}
         </div>
         {parts.map((p) => (
-          <div key={p.service} className="field" role="group" aria-label={p.service}>
+          <div
+            key={p.service}
+            className="field"
+            style={serviceEdge(p.service)}
+            role="group"
+            aria-label={p.service}
+          >
             <label>
               {p.service} <span className="req">*</span>
             </label>
@@ -714,6 +790,9 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
               />
               <span className="unit">件</span>
             </div>
+            {perOrder(num(p.amount) ?? 0, num(p.count)) !== null && num(p.amount) !== null && (
+              <div className="auto num">1件 {fmtYen(perOrder(num(p.amount)!, num(p.count)))}</div>
+            )}
           </div>
         ))}
         {parts.length > 1 && (
@@ -722,11 +801,25 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
           </p>
         )}
 
+        {entered && (
+          <RateCard
+            rates={{
+              hourly: perHour(entered.amount, minutes),
+              perOrder: perOrder(entered.amount, entered.count),
+            }}
+            note={
+              minutes
+                ? `この稼働の分。休憩を除いた${fmtMinutes(minutes)}で計算`
+                : '稼働時間を入れると、時給が出ます'
+            }
+          />
+        )}
+
         <h2 className="card-h" style={{ margin: '4px 4px 0' }}>
           天気(任意・複数選べます)
         </h2>
         <div className="chips wrap" role="group" aria-label="天気">
-          {WEATHERS.map((w) => (
+          {weathers.map((w) => (
             <button
               key={w}
               className={`chip${weather.includes(w) ? ' active' : ''}`}

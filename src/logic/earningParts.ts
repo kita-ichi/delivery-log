@@ -2,7 +2,7 @@
 import type { EarningPart, EarningRecord } from '../types/models'
 
 export const SERVICES = ['Uber Eats', '出前館', 'ロケットナウ', 'その他']
-export const WEATHERS = ['晴れ', 'くもり', '雨', '雪', '強風']
+export const WEATHERS = ['晴れ', 'くもり', '雨', '雪']
 
 /** 内訳を持たない古い記録は、1サービスの記録として読む */
 export const partsOf = (r: EarningRecord): EarningPart[] =>
@@ -16,6 +16,42 @@ export function totalParts(parts: readonly EarningPart[]) {
     count: parts.some((p) => p.count === null)
       ? null
       : parts.reduce((t, p) => t + (p.count ?? 0), 0),
+  }
+}
+
+/** 時給(売上 ÷ 休憩を除いた稼働時間)。時間が無ければ null */
+export const perHour = (amount: number, minutes: number | null): number | null =>
+  minutes !== null && minutes > 0 ? amount / (minutes / 60) : null
+
+/** 1件あたりの単価。件数が無ければ null */
+export const perOrder = (amount: number, count: number | null): number | null =>
+  count !== null && count > 0 ? amount / count : null
+
+export interface EarningRates {
+  hourly: number | null
+  perOrder: number | null
+}
+
+/**
+ * まとめた時給と単価。時間・件数が未入力の記録は、その計算からだけ外す。
+ * service を渡すとそのサービスだけ。時間はサービスごとに分けて記録していないので、
+ * サービス別の時給は「そのサービスだけで稼働した記録」から出す
+ */
+export function earningRates(records: readonly EarningRecord[], service?: string): EarningRates {
+  const timed = records.filter((r) => {
+    const parts = partsOf(r)
+    return (
+      r.minutes !== null &&
+      (service === undefined || (parts.length === 1 && parts[0].service === service))
+    )
+  })
+  const counted = records
+    .flatMap(partsOf)
+    .filter((p) => p.count !== null && (service === undefined || p.service === service))
+  const sum = (list: readonly number[]) => list.reduce((t, n) => t + n, 0)
+  return {
+    hourly: perHour(sum(timed.map((r) => r.amount)), sum(timed.map((r) => r.minutes ?? 0))),
+    perOrder: perOrder(sum(counted.map((p) => p.amount)), sum(counted.map((p) => p.count ?? 0))),
   }
 }
 
