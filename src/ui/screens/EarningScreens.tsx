@@ -9,15 +9,28 @@ import {
   partsOf,
   perHour,
   perOrder,
+  servicePerOrder,
   sumByService,
   totalParts,
   type EarningRates,
 } from '../../logic/earningParts'
-import { costRates, distanceCost, shiftMonth, summarizeMonth } from '../../logic/vehicleCost'
+import type { Goals } from '../../logic/goals'
+import {
+  PERIODS,
+  breakdown,
+  inRange,
+  periodRange,
+  recordsIn,
+  shiftPeriod,
+  type DateRange,
+  type Period,
+} from '../../logic/period'
+import { costRates, distanceCost, summarizeMonth } from '../../logic/vehicleCost'
 import { useApp } from '../AppContext'
 import { ConfirmDialog, Fab, ListAppBar, ModalAppBar, TargetVehicleRow } from '../components'
 import { fmtDateFull, fmtInt, fmtMonthDay, fmtWeekday, fmtYen, fmtYm, todayString } from '../format'
 import { ChevronRightIcon, YenIcon } from '../icons'
+import { GoalBar, NOW_LABELS } from '../GoalBar'
 import { serviceEdge, serviceFill, serviceOutline } from '../serviceColors'
 import {
   breakMinutesOf,
@@ -33,6 +46,7 @@ export interface DeliveryData {
   earnings: EarningRecord[]
   fuels: FuelRecord[]
   costs: VehicleCostItem[]
+  goals: Goals
 }
 
 /** 選択中の車両の売上・給油・費用をまとめて読む。読み込み中は null */
@@ -44,12 +58,13 @@ export function useDeliveryData(): DeliveryData | null {
     if (!vehicleId) return
     let cancelled = false
     void (async () => {
-      const [earnings, fuels, costs] = await Promise.all([
+      const [earnings, fuels, costs, goals] = await Promise.all([
         deliveryRepository.listEarnings(vehicleId),
         fuelRecordRepository.listByVehicle(vehicleId, 'asc'),
         deliveryRepository.listCosts(vehicleId),
+        deliveryRepository.getGoals(),
       ])
-      if (!cancelled) setState({ vehicleId, data: { earnings, fuels, costs } })
+      if (!cancelled) setState({ vehicleId, data: { earnings, fuels, costs, goals } })
     })()
     return () => {
       cancelled = true
@@ -77,65 +92,134 @@ function RateCard({ rates, note }: { rates: EarningRates; note: string }) {
   )
 }
 
-/* ================================================== 月のまとめと一覧 */
+/* ================================================== 日・週・月のまとめと一覧 */
+
+const PERIOD_LABELS: Record<Period, string> = { day: '日', week: '週', month: '月' }
+
+const fmtDay = (date: string) => `${fmtMonthDay(date)}(${fmtWeekday(date)})`
+const fmtRange = ({ start, end }: DateRange) =>
+  start === end ? fmtDay(start) : `${fmtDay(start)}〜${fmtDay(end)}`
+
+/** 最後に選んだ日・週・月。記録を開いて戻ったときに、同じ見方のままにする */
+let lastPeriod: Period = 'month'
 
 export function EarningListScreen() {
   const { navigate } = useApp()
   const data = useDeliveryData()
-  const thisMonth = todayString().slice(0, 7)
-  const [month, setMonth] = useState(thisMonth)
+  const today = todayString()
+  const [period, setPeriod] = useState<Period>(lastPeriod)
+  /** 見ている期間の中の日。null = 今 */
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const range = useMemo(() => periodRange(period, anchor ?? today), [period, anchor, today])
+  const isNow = inRange(today, range)
+  const label = PERIOD_LABELS[period]
+  const move = (delta: -1 | 1) => {
+    const next = shiftPeriod(period, anchor ?? today, delta)
+    // 今の期間に戻ったら、日・週・月を切り替えても今日が中心になるようにする
+    setAnchor(inRange(today, periodRange(period, next)) ? null : next)
+  }
+  const choose = (p: Period) => {
+    lastPeriod = p
+    setPeriod(p)
+  }
 
   const rates = useMemo(() => costRates(data?.fuels ?? [], data?.costs ?? []), [data])
-  const list = useMemo(
-    () => (data?.earnings ?? []).filter((r) => r.date.startsWith(month)),
-    [data, month],
+  const list = useMemo(() => recordsIn(data?.earnings ?? [], range), [data, range])
+  // 保険など月ごとの費用は、月で見るときだけ引く
+  const sum = useMemo(
+    () => summarizeMonth(list, period === 'month' ? rates : { ...rates, perMonth: 0 }),
+    [list, rates, period],
   )
-  const sum = useMemo(() => summarizeMonth(list, rates), [list, rates])
-  const services = useMemo(
-    () => sumByService(list).map((s) => ({ ...s, rates: earningRates(list, s.service) })),
-    [list],
-  )
+  const services = useMemo(() => sumByService(list), [list])
   const total = useMemo(() => earningRates(list), [list])
-  const mixed = list.some((r) => partsOf(r).length > 1)
+  const groups = useMemo(() => breakdown(period, range, list), [period, range, list])
+  const goal = data?.goals[period] ?? null
 
   return (
     <section className="screen">
       <ListAppBar title="売上" />
       <div className="hero">
         <div className="hero-body">
+          <div className="seg" role="group" aria-label="まとめる期間">
+            {PERIODS.map((p) => (
+              <button
+                key={p}
+                className={p === period ? 'active' : ''}
+                aria-pressed={p === period}
+                onClick={() => choose(p)}
+              >
+                {PERIOD_LABELS[p]}
+              </button>
+            ))}
+          </div>
           <div className="monthnav">
-            <button onClick={() => setMonth(shiftMonth(month, -1))} aria-label="前の月">
+            <button onClick={() => move(-1)} aria-label={`前の${label}`}>
               ‹
             </button>
-            <span className="num">{fmtYm(month)}</span>
-            <button
-              onClick={() => setMonth(shiftMonth(month, 1))}
-              disabled={month >= thisMonth}
-              aria-label="次の月"
-            >
+            <span className="num">
+              {period === 'month' ? fmtYm(range.start.slice(0, 7)) : fmtRange(range)}
+            </span>
+            <button onClick={() => move(1)} disabled={range.end >= today} aria-label={`次の${label}`}>
               ›
             </button>
           </div>
-          <div className="lbl">車両費を引いた残り</div>
-          <div className="big num">{sum.recordCount > 0 ? fmtYen(sum.net) : '¥ —'}</div>
+          <div className="lbl">売上の合計</div>
+          <div className="big num">{sum.recordCount > 0 ? fmtYen(sum.amount) : '¥ —'}</div>
           <div className="meta">
             <span>
-              売上 <b>{fmtYen(sum.amount)}</b>
+              車両費を引いた残り <b>{sum.recordCount > 0 ? fmtYen(sum.net) : '¥ —'}</b>
             </span>
             <span>
               距離分 <b>−{fmtYen(sum.runningCost)}</b>
             </span>
-            <span>
-              月ごとの費用 <b>−{fmtYen(sum.fixedCost)}</b>
-            </span>
+            {period === 'month' && (
+              <span>
+                月ごとの費用 <b>−{fmtYen(sum.fixedCost)}</b>
+              </span>
+            )}
           </div>
         </div>
       </div>
 
       <div className="body-pad" style={{ gap: 12 }}>
         <ShiftButton />
+        {data && isNow && (
+          <div className="list">
+            <button className="row" onClick={() => navigate({ name: 'goals' })}>
+              <div className="grow">
+                {goal !== null ? (
+                  <GoalBar period={period} amount={sum.amount} goal={goal} />
+                ) : (
+                  <b>{NOW_LABELS[period]}の目標を決める</b>
+                )}
+              </div>
+              <ChevronRightIcon size={18} className="chev" />
+            </button>
+          </div>
+        )}
         {list.length > 0 && (
-          <RateCard rates={total} note="この月の平均(休憩を除く・車両費は引く前)" />
+          <RateCard rates={total} note={`この${label}の平均(休憩を除く・車両費は引く前)`} />
+        )}
+        {groups.length > 0 && (
+          <div className="card card-pad">
+            <h2 className="card-h" style={{ margin: '0 0 8px' }}>
+              {period === 'month' ? '週ごとの合計' : '日ごとの合計'}
+            </h2>
+            {groups.map((g) => {
+              const t = summarizeMonth(g.records, { ...rates, perMonth: 0 })
+              const r = earningRates(g.records)
+              return (
+                <div key={g.range.start} className="sumrow num">
+                  <span>{fmtRange(g.range)}</span>
+                  <b>{fmtYen(t.amount)}</b>
+                  <span className="sub">
+                    時給 {fmtYen(r.hourly)} ・ 1件 {fmtYen(r.perOrder)}
+                  </span>
+                  <span className="sub">稼働{g.records.length}回</span>
+                </div>
+              )
+            })}
+          </div>
         )}
         {services.length > 0 && (
           <div className="card card-pad">
@@ -150,20 +234,13 @@ export function EarningListScreen() {
                 </div>
                 <div className="num">
                   <span>
-                    時給 <b>{fmtYen(s.rates.hourly)}</b>
-                  </span>
-                  <span>
-                    1件 <b>{fmtYen(s.rates.perOrder)}</b>
+                    1件 <b>{fmtYen(servicePerOrder(list, s.service))}</b>
                   </span>
                   <span className="sub">{s.count === null ? '件数 —' : `${s.count}件`}</span>
                 </div>
               </div>
             ))}
-            {mixed && (
-              <p className="sub" style={{ margin: '10px 0 0' }}>
-                サービスごとの時給は、1つのサービスだけで稼働した記録から計算しています。同時に使った稼働は、時間を分けられないため入れていません。
-              </p>
-            )}
+
           </div>
         )}
         {data && rates.fuelPerKm === null && (
@@ -206,7 +283,7 @@ export function EarningListScreen() {
 
         {data && list.length === 0 ? (
           <div className="empty-state">
-            この月の売上はまだありません。
+            この{label}の売上はまだありません。
             <br />
             「稼働を始める」か、右下の「+」から記録できます。
           </div>

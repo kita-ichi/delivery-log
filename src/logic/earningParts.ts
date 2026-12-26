@@ -32,28 +32,28 @@ export interface EarningRates {
   perOrder: number | null
 }
 
-/**
- * まとめた時給と単価。時間・件数が未入力の記録は、その計算からだけ外す。
- * service を渡すとそのサービスだけ。時間はサービスごとに分けて記録していないので、
- * サービス別の時給は「そのサービスだけで稼働した記録」から出す
- */
-export function earningRates(records: readonly EarningRecord[], service?: string): EarningRates {
-  const timed = records.filter((r) => {
-    const parts = partsOf(r)
-    return (
-      r.minutes !== null &&
-      (service === undefined || (parts.length === 1 && parts[0].service === service))
-    )
-  })
-  const counted = records
-    .flatMap(partsOf)
-    .filter((p) => p.count !== null && (service === undefined || p.service === service))
-  const sum = (list: readonly number[]) => list.reduce((t, n) => t + n, 0)
+const sum = (list: readonly number[]) => list.reduce((t, n) => t + n, 0)
+
+/** 件数の入っている内訳だけで出した、1件の単価 */
+function averagePerOrder(parts: readonly EarningPart[]): number | null {
+  const counted = parts.filter((p) => p.count !== null)
+  return perOrder(sum(counted.map((p) => p.amount)), sum(counted.map((p) => p.count ?? 0)))
+}
+
+/** まとめた時給と単価。時間・件数が未入力の記録は、その計算からだけ外す */
+export function earningRates(records: readonly EarningRecord[]): EarningRates {
+  const timed = records.filter((r) => r.minutes !== null)
   return {
     hourly: perHour(sum(timed.map((r) => r.amount)), sum(timed.map((r) => r.minutes ?? 0))),
-    perOrder: perOrder(sum(counted.map((p) => p.amount)), sum(counted.map((p) => p.count ?? 0))),
+    perOrder: averagePerOrder(records.flatMap(partsOf)),
   }
 }
+
+/** そのサービスの1件の単価(同時に使った稼働の分も入る) */
+export const servicePerOrder = (
+  records: readonly EarningRecord[],
+  service: string,
+): number | null => averagePerOrder(records.flatMap(partsOf).filter((p) => p.service === service))
 
 /** サービスごとの合計。売上の多い順 */
 export function sumByService(records: readonly EarningRecord[]): EarningPart[] {

@@ -98,10 +98,3 @@ export function summarizeMonth(
         : null,
   }
 }
-
-/** 'YYYY-MM' を delta か月ずらす */
-export function shiftMonth(ym: string, delta: number): string {
-  const [y, m] = ym.split('-').map(Number)
-  const n = y * 12 + (m - 1) + delta
-  return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`
-}

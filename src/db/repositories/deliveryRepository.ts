@@ -2,6 +2,7 @@
 import { db, type AppDatabase } from '../database'
 import type { EarningRecord, VehicleCostItem } from '../../types/models'
 import { beginBreak, finishBreak, parseActiveShift, type ActiveShift } from '../../logic/shift'
+import { parseGoals, type Goals } from '../../logic/goals'
 import { assertNumber, newId, nowIso } from './helpers'
 
 export type EarningInput = Omit<EarningRecord, 'id' | 'createdAt' | 'updatedAt'>
@@ -26,6 +27,7 @@ function checkCost(v: CostItemInput): void {
 }
 
 const KEY_ACTIVE_SHIFT = 'activeShift'
+export const KEY_GOALS = 'earningGoals'
 
 export function createDeliveryRepository(database: AppDatabase) {
   return {
@@ -45,6 +47,12 @@ export function createDeliveryRepository(database: AppDatabase) {
         await database.settings.put({ key: KEY_ACTIVE_SHIFT, value: next })
         return next
       })
+    },
+    async getGoals(): Promise<Goals> {
+      return parseGoals((await database.settings.get(KEY_GOALS))?.value)
+    },
+    async saveGoals(goals: Goals): Promise<void> {
+      await database.settings.put({ key: KEY_GOALS, value: parseGoals(goals) })
     },
     cancelShift: () => database.settings.delete(KEY_ACTIVE_SHIFT),
 

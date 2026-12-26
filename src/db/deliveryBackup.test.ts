@@ -19,6 +19,7 @@ async function seed() {
   await repo.createFuelRecordRepository(db).create({ vehicleId: v.id, date: '2026-12-01', odo: 100, fuelAmount: 5 })
   const d = repo.createDeliveryRepository(db)
   await d.saveEarning({ vehicleId: v.id, date: '2026-12-02', service: '出前館', amount: 4000, count: 8, minutes: null, distanceKm: 30.5, weather: ['雨'], parts: [{ service: '出前館', amount: 4000, count: 8 }] })
+  await d.saveGoals({ day: 8000, week: null, month: 100000 })
   await d.saveCost({ vehicleId: v.id, name: ' 任意保険 ', cost: 45000, basis: 'month', interval: 12 })
   return v
 }
@@ -32,12 +33,22 @@ describe('試作のバックアップ', () => {
     const before = await dump()
     await db.earnings.clear()
     await db.vehicles.update(v.id, { name: '変えた名前' })
+    await repo.createDeliveryRepository(db).saveGoals({ day: 1, week: 1, month: 1 })
     await svc.restore(parseBackup(file.content))
     const after = await dump()
     for (const t of ['vehicles', 'fuelRecords', 'earnings', 'costItems', 'reminderRules', 'maintenanceItems']) {
       expect(after[t]).toEqual(before[t])
     }
     expect(after.costItems[0].name).toBe('任意保険')
+    expect(await repo.createDeliveryRepository(db).getGoals()).toEqual({ day: 8000, week: null, month: 100000 })
+  })
+
+  it('目標の無い、前の版のファイルも読める', async () => {
+    await seed()
+    const { goals: _, ...before } = JSON.parse((await createDeliveryBackup(db).exportJson(false)).content)
+    const parsed = parseBackup(JSON.stringify(before))
+    expect(parsed.earnings).toHaveLength(1)
+    expect(parsed.goals).toEqual({ day: null, week: null, month: null })
   })
 
   it('元のカーメンテのファイルも読める(売上は空)', async () => {

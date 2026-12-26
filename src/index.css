@@ -2137,8 +2137,37 @@ body {
   display: flex;
   justify-content: space-between;
 }
-/* 時給・1件・件数の位置を、行の間でそろえる */
-.svcrow > div.num {
+/* 日・週・月の内訳 */
+.sumrow {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr auto;
+  padding: 8px 0;
+  border-top: 1px solid var(--c-line);
+}
+.sumrow .sub:last-child {
+  text-align: right;
+}
+/* 目標までの進み具合 */
+.goalbar {
+  margin-top: 10px;
+}
+.goalbar .line {
+  display: flex;
+  justify-content: space-between;
+}
+.goalbar .track {
+  height: 12px;
+  margin: 4px 0;
+  border-radius: 999px;
+  background: var(--c-line);
+  overflow: hidden;
+}
+.goalbar .track span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--c-accent);
+}
+.goalbar.done .track span {
+  background: var(--c-success);
 }

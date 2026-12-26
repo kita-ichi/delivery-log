@@ -30,6 +30,7 @@ export type Route =
   | { name: 'shift-start' } // 稼働を始める
   | { name: 'earning-form'; id?: string; finish?: boolean } // id 省略 = 追加 / finish = 稼働を終える
   | { name: 'costs' } // 車両費の目安
+  | { name: 'goals' } // 売上の目標
   | { name: 'fuel-new' } // S-02
   | { name: 'fuel-list' } // S-03
   | { name: 'fuel-detail'; id: string } // S-04
@@ -59,6 +60,7 @@ export const routeTab = (route: Route): TabName => {
     case 'shift-start':
     case 'earning-form':
     case 'costs':
+    case 'goals':
       return 'earning'
     case 'fuel-new':
     case 'fuel-list':
@@ -80,6 +82,7 @@ export const routeTab = (route: Route): TabName => {
 /** 入力・詳細画面はタブバー非表示のモーダル扱い(§0.1) */
 export const isModalRoute = (route: Route): boolean =>
   route.name === 'shift-start' ||
+  route.name === 'goals' ||
   route.name === 'earning-form' ||
   route.name === 'fuel-new' ||
   route.name === 'fuel-detail' ||

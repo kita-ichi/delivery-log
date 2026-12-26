@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { EarningRecord } from '../types/models'
-import { earningRates, partsOf, perHour, perOrder, sumByService, totalParts } from './earningParts'
+import {
+  earningRates,
+  partsOf,
+  perHour,
+  perOrder,
+  servicePerOrder,
+  sumByService,
+  totalParts,
+} from './earningParts'
 
 const old = { service: '出前館', amount: 2000, count: 4 } as EarningRecord
 const both = {
@@ -33,11 +41,10 @@ describe('サービスごとの売上', () => {
     })
     expect(earningRates([])).toEqual({ hourly: null, perOrder: null })
   })
-  it('サービス別: 時給は1つだけ使った記録から。単価は全部の記録から', () => {
-    const single = { ...old, minutes: 60 } as EarningRecord
-    const mixed = { ...both, minutes: 120 } as EarningRecord
-    expect(earningRates([single, mixed], '出前館')).toEqual({ hourly: 2000, perOrder: 500 })
-    expect(earningRates([single, mixed], 'Uber Eats')).toEqual({ hourly: null, perOrder: 600 })
+  it('サービス別の単価: 件数の無い内訳は外す', () => {
+    expect(servicePerOrder([old, both], '出前館')).toBe(500)
+    expect(servicePerOrder([old, both], 'Uber Eats')).toBe(600)
+    expect(servicePerOrder([old], 'Uber Eats')).toBeNull()
   })
   it('月のサービス別', () => {
     expect(sumByService([old, both])).toEqual([

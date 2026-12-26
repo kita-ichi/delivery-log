@@ -7,6 +7,7 @@ import { TabBar, Toast, VehicleSheet } from './ui/components'
 import { HomeScreen } from './ui/screens/HomeScreen'
 import { EarningFormScreen, EarningListScreen, ShiftStartScreen } from './ui/screens/EarningScreens'
 import { CostScreen } from './ui/screens/CostScreen'
+import { GoalScreen } from './ui/screens/GoalScreen'
 import { FuelDetailScreen, FuelNewScreen } from './ui/screens/FuelFormScreens'
 import { FuelHistoryScreen } from './ui/screens/FuelHistoryScreen'
 import { MaintDetailScreen, MaintHistoryScreen, MaintNewScreen } from './ui/screens/MaintScreens'
@@ -58,6 +59,8 @@ function CurrentScreen() {
       return <ShiftStartScreen />
     case 'costs':
       return <CostScreen />
+    case 'goals':
+      return <GoalScreen />
     case 'fuel-new':
       return <FuelNewScreen />
     case 'fuel-list':

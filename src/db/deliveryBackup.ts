@@ -24,6 +24,8 @@ import {
   type BackupFile,
 } from '../logic/export'
 import { partsOf } from '../logic/earningParts'
+import { parseGoals, type Goals } from '../logic/goals'
+import { KEY_GOALS, createDeliveryRepository } from './repositories/deliveryRepository'
 import type { EarningRecord, VehicleCostItem } from '../types/models'
 
 const FORMAT = 'delivery-vehicle-log-backup'
@@ -36,6 +38,8 @@ interface DeliveryBackup {
   vehicleLog: BackupFile
   earnings: EarningRecord[]
   costItems: VehicleCostItem[]
+  /** 0.7 から。無いファイルは「目標なし」として読む */
+  goals?: Goals
 }
 
 type Row = Record<string, unknown>
@@ -55,6 +59,7 @@ export interface ParsedBackup {
   data: BackupData
   earnings: EarningRecord[]
   costItems: VehicleCostItem[]
+  goals: Goals
 }
 
 /** ファイルの中身を確かめる。おかしければ Error(この時点では何も書き換えない) */
@@ -160,6 +165,7 @@ export function parseBackup(text: string): ParsedBackup {
             (r.basis === 'km' || r.basis === 'month'),
         )
       : [],
+    goals: parseGoals(own ? file.goals : undefined),
   }
 }
 
@@ -182,6 +188,7 @@ export function createDeliveryBackup(db: AppDatabase) {
         vehicleLog,
         earnings: await db.earnings.toArray(),
         costItems: await db.costItems.toArray(),
+        goals: await createDeliveryRepository(db).getGoals(),
       }
       return {
         filename: `delivery-log-backup-${localDateString(now)}.json`,
@@ -223,7 +230,7 @@ export function createDeliveryBackup(db: AppDatabase) {
     },
 
     /** 今のデータを全部消して、ファイルの中身に入れ替える */
-    async restore({ data, earnings, costItems }: ParsedBackup): Promise<void> {
+    async restore({ data, earnings, costItems, goals }: ParsedBackup): Promise<void> {
       const photos = (data.vehiclePhotos ?? []).map((p) => {
         const { dataBase64: _, ...meta } = p
         const bytes = backupToPhotoBytes(p)
@@ -249,6 +256,7 @@ export function createDeliveryBackup(db: AppDatabase) {
         await db.settings.bulkAdd(
           Object.entries(data.settings).map(([key, value]) => ({ key, value })),
         )
+        await db.settings.put({ key: KEY_GOALS, value: goals })
       })
     },
   }

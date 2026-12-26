@@ -29,6 +29,8 @@ import { ShiftButton, useDeliveryData } from './EarningScreens'
 import { PhotoFill, firstUsableSize, usePhotoLoadState, useVehiclePhoto } from '../photo'
 import { HERO_FRAME } from '../../logic/photoEditor'
 import { fmtEconomy, fmtInt, fmtYen, todayLabel, todayString } from '../format'
+import { GoalBar } from '../GoalBar'
+import { PERIODS, periodRange, recordsIn } from '../../logic/period'
 
 /** スパークライン(直近12回の確定燃費)— インラインSVG */
 function Sparkline({ values }: { values: number[] }) {
@@ -255,6 +257,14 @@ export function HomeScreen() {
               <div className="num" style={{ fontWeight: 700 }}>
                 時給 {fmtYen(rates.hourly)} ・ 1件 {fmtYen(rates.perOrder)}
               </div>
+              {delivery &&
+                PERIODS.map((p) => {
+                  const goal = delivery.goals[p]
+                  if (goal === null) return null
+                  const list = recordsIn(delivery.earnings, periodRange(p, todayString()))
+                  const amount = list.reduce((t, r) => t + r.amount, 0)
+                  return <GoalBar key={p} period={p} amount={amount} goal={goal} />
+                })}
             </div>
           </button>
         </div>

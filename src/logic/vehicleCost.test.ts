@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EarningRecord, FuelRecord, VehicleCostItem } from '../types/models'
-import { costRates, distanceCost, fuelCostPerKm, shiftMonth, summarizeMonth } from './vehicleCost'
+import { costRates, distanceCost, fuelCostPerKm, summarizeMonth } from './vehicleCost'
 
 const base = { createdAt: '', updatedAt: '', vehicleId: 'v' }
 const fuel = (id: string, odo: number, fuelAmount: number, totalPrice: number | null): FuelRecord => ({
@@ -49,9 +49,5 @@ describe('車両費', () => {
   })
   it('記録の無い月は固定の費用も引かない', () => {
     expect(summarizeMonth([], costRates(fuels, items)).net).toBe(0)
-  })
-  it('月の移動', () => {
-    expect(shiftMonth('2026-12', 1)).toBe('2027-01')
-    expect(shiftMonth('2027-01', -1)).toBe('2026-12')
   })
 })
