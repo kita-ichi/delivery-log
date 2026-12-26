@@ -56,6 +56,20 @@ export function finishBreak(shift: ActiveShift, now: number): ActiveShift {
 export const breakMinutesOf = (shift: ActiveShift, now: number): number =>
   Math.floor(totalBreakMs(shift, now) / 60000)
 
+/**
+ * 稼働を始めてから now までの分(休憩も含む)。
+ * 始めた時刻が now より先なら、日付をまたいで前の日の時刻を入れたとみなす
+ * (0:10 に「23:50」と入れた場合)。半日以上前になるなら、少し先の時刻を入れただけなので 0
+ */
+export function elapsedMinutes(shift: ActiveShift, now: number): number {
+  const [y, m, d] = shift.date.split('-').map(Number)
+  const start = new Date(y, m - 1, d, 0, toMinutes(shift.startTime) ?? 0).getTime()
+  const minutes = Math.floor((now - start) / 60000)
+  if (minutes >= 0) return minutes
+  const wrapped = minutes + 1440
+  return wrapped >= 0 && wrapped < 720 ? wrapped : 0
+}
+
 /** メーターの差(0.1km単位) */
 export const odoDistance = (start: number | null, end: number | null): number | null =>
   start === null || end === null ? null : Math.round((end - start) * 10) / 10

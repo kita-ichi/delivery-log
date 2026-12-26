@@ -10,6 +10,7 @@ import { fmtDateFull, fmtInt, fmtMonthDay, fmtWeekday, fmtYen, fmtYm, todayStrin
 import { ChevronRightIcon, YenIcon } from '../icons'
 import {
   breakMinutesOf,
+  elapsedMinutes,
   latestWithEndOdo,
   odoDistance,
   shiftMinutes,
@@ -224,6 +225,21 @@ export function ShiftButton() {
   }, [])
   // 読み込む前も同じ高さで出す(ボタンの位置を動かさない)
   const active = shift ?? null
+  const working = active !== null
+  const [now, setNow] = useState(() => Date.now())
+  // 開始からの時間を進める。スマホでは裏にいる間タイマーが止まるので、戻ったときにも直す
+  useEffect(() => {
+    if (!working) return
+    const update = () => setNow(Date.now())
+    const timer = setInterval(update, 5000)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [working])
+  const elapsed = active ? elapsedMinutes(active, now) : 0
+  const restedNow = active ? breakMinutesOf(active, now) : 0
   const onBreak = active?.breakStartedAt !== undefined
   // 終わった休憩だけの合計(休憩中の分は、始めた時刻で見せる)
   const rested = active ? breakMinutesOf({ ...active, breakStartedAt: undefined }, 0) : 0
@@ -233,6 +249,7 @@ export function ShiftButton() {
     setSaving(true)
     try {
       setShift(await deliveryRepository.setBreak(!onBreak))
+      setNow(Date.now())
       showToast(onBreak ? '休憩を終えました' : '休憩を始めました')
     } catch (err) {
       console.error('休憩の記録に失敗:', err)
@@ -262,6 +279,16 @@ export function ShiftButton() {
         >
           {onBreak ? '休憩を終える' : '休憩する'}
         </button>
+      )}
+      {active && (
+        <p className="num" style={{ margin: 0, textAlign: 'center', fontWeight: 700 }}>
+          開始から <span style={{ fontSize: 22 }}>{fmtMinutes(elapsed)}</span>
+          {restedNow > 0 && (
+            <span className="sub" style={{ display: 'block' }}>
+              休憩を除くと {fmtMinutes(Math.max(0, elapsed - restedNow))}
+            </span>
+          )}
+        </p>
       )}
       {active && (onBreak || rested > 0) && (
         <p className="num" style={{ margin: 0, textAlign: 'center', fontWeight: 700 }}>

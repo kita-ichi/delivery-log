@@ -3,6 +3,7 @@ import type { EarningRecord } from '../types/models'
 import {
   beginBreak,
   breakMinutesOf,
+  elapsedMinutes,
   finishBreak,
   latestWithEndOdo,
   odoDistance,
@@ -34,6 +35,15 @@ describe('稼働の開始と終了', () => {
   it('壊れた稼働中の印は無いものとして扱う', () => {
     expect(parseActiveShift({ vehicleId: 'v' })).toBeNull()
     expect(parseActiveShift(undefined)).toBeNull()
+  })
+  it('開始からの時間: 秒は切り捨て・日付をまたぐ・先の時刻', () => {
+    const s = { vehicleId: 'v', date: '2026-12-26', startTime: '11:00', startOdo: 100 }
+    const at = (d: number, h: number, m: number, sec = 0) => new Date(2026, 11, d, h, m, sec).getTime()
+    expect(elapsedMinutes(s, at(26, 11, 0, 59))).toBe(0)
+    expect(elapsedMinutes(s, at(26, 13, 45, 30))).toBe(165)
+    expect(elapsedMinutes(s, at(27, 1, 0))).toBe(840)
+    expect(elapsedMinutes(s, at(26, 10, 55))).toBe(0)
+    expect(elapsedMinutes({ ...s, startTime: '23:50' }, at(26, 0, 10))).toBe(20)
   })
   it('休憩: 何回でも足せる・休憩中は今までを含む・二度押しで動かない', () => {
     const min = 60000
