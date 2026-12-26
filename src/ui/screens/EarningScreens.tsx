@@ -31,6 +31,7 @@ import { ConfirmDialog, Fab, ListAppBar, ModalAppBar, TargetVehicleRow } from '.
 import { fmtDateFull, fmtInt, fmtMonthDay, fmtWeekday, fmtYen, fmtYm, todayString } from '../format'
 import { ChevronRightIcon, YenIcon } from '../icons'
 import { GoalBar, NOW_LABELS } from '../GoalBar'
+import { WeatherIcon, weatherColor } from '../weather'
 import { serviceEdge, serviceFill, serviceOutline } from '../serviceColors'
 import {
   breakMinutesOf,
@@ -302,8 +303,9 @@ export function EarningListScreen() {
                     <div className="wd">{fmtWeekday(r.date)}</div>
                   </div>
                   <div className="grow">
-                    <div className="num" style={{ fontWeight: 700 }}>
+                    <div className="num amountrow">
                       {fmtYen(r.amount)}
+                      {r.weather?.map((w) => <WeatherIcon key={w} name={w} size={22} label />)}
                     </div>
                     <div>
                       {partsOf(r).map((p) => (
@@ -321,7 +323,6 @@ export function EarningListScreen() {
                         r.count !== null ? `${r.count}件` : null,
                         r.distanceKm !== null ? `${r.distanceKm}km` : null,
                         r.minutes !== null ? fmtMinutes(r.minutes) : null,
-                        r.weather?.join('/'),
                       ]
                         .filter(Boolean)
                         .join(' ・ ')}
@@ -895,15 +896,17 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
         <h2 className="card-h" style={{ margin: '4px 4px 0' }}>
           天気(任意・複数選べます)
         </h2>
-        <div className="chips wrap" role="group" aria-label="天気">
+        <div className="weathers" role="group" aria-label="天気">
           {weathers.map((w) => (
             <button
               key={w}
-              className={`chip${weather.includes(w) ? ' active' : ''}`}
+              className={weather.includes(w) ? 'active' : ''}
+              style={{ color: weatherColor(w) }}
               aria-pressed={weather.includes(w)}
               onClick={() => toggleWeather(w)}
             >
-              {w}
+              <WeatherIcon name={w} size={34} />
+              <span>{w}</span>
             </button>
           ))}
         </div>
