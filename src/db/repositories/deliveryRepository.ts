@@ -1,7 +1,7 @@
 /** 配達の売上と、車両費の目安のリポジトリ(試作で追加) */
 import { db, type AppDatabase } from '../database'
 import type { EarningRecord, VehicleCostItem } from '../../types/models'
-import { parseActiveShift, type ActiveShift } from '../../logic/shift'
+import { beginBreak, finishBreak, parseActiveShift, type ActiveShift } from '../../logic/shift'
 import { assertNumber, newId, nowIso } from './helpers'
 
 export type EarningInput = Omit<EarningRecord, 'id' | 'createdAt' | 'updatedAt'>
@@ -35,6 +35,16 @@ export function createDeliveryRepository(database: AppDatabase) {
     async startShift(shift: ActiveShift): Promise<void> {
       assertNumber('startOdo', shift.startOdo, { min: 0 })
       await database.settings.put({ key: KEY_ACTIVE_SHIFT, value: shift })
+    },
+    /** 休憩を始める(on)・終える(off)。更新後の稼働を返す。稼働中でなければ null */
+    async setBreak(on: boolean, now = Date.now()): Promise<ActiveShift | null> {
+      return database.transaction('rw', database.settings, async () => {
+        const shift = parseActiveShift((await database.settings.get(KEY_ACTIVE_SHIFT))?.value)
+        if (!shift) return null
+        const next = on ? beginBreak(shift, now) : finishBreak(shift, now)
+        await database.settings.put({ key: KEY_ACTIVE_SHIFT, value: next })
+        return next
+      })
     },
     cancelShift: () => database.settings.delete(KEY_ACTIVE_SHIFT),
 

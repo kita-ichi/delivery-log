@@ -9,6 +9,7 @@ import { ConfirmDialog, Fab, ListAppBar, ModalAppBar, TargetVehicleRow } from '.
 import { fmtDateFull, fmtInt, fmtMonthDay, fmtWeekday, fmtYen, fmtYm, todayString } from '../format'
 import { ChevronRightIcon, YenIcon } from '../icons'
 import {
+  breakMinutesOf,
   latestWithEndOdo,
   odoDistance,
   shiftMinutes,
@@ -207,10 +208,11 @@ export function EarningListScreen() {
 
 /* ================================================== 稼働の開始・終了 */
 
-/** 「稼働を始める」。稼働中なら「稼働を終える」に変わる */
+/** 「稼働を始める」。稼働中なら「稼働を終える」と「休憩する」に変わる */
 export function ShiftButton() {
-  const { vehicles, navigate } = useApp()
+  const { vehicles, navigate, showToast } = useApp()
   const [shift, setShift] = useState<ActiveShift | null | undefined>(undefined)
+  const [saving, setSaving] = useState(false)
   useEffect(() => {
     let cancelled = false
     void deliveryRepository.getActiveShift().then((s) => {
@@ -222,10 +224,28 @@ export function ShiftButton() {
   }, [])
   // 読み込む前も同じ高さで出す(ボタンの位置を動かさない)
   const active = shift ?? null
+  const onBreak = active?.breakStartedAt !== undefined
+  // 終わった休憩だけの合計(休憩中の分は、始めた時刻で見せる)
+  const rested = active ? breakMinutesOf({ ...active, breakStartedAt: undefined }, 0) : 0
+
+  const toggleBreak = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      setShift(await deliveryRepository.setBreak(!onBreak))
+      showToast(onBreak ? '休憩を終えました' : '休憩を始めました')
+    } catch (err) {
+      console.error('休憩の記録に失敗:', err)
+      showToast('保存に失敗しました。もう一度お試しください')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <>
       <button
-        className="btn primary xl"
+        className={`btn ${onBreak ? 'secondary' : 'primary'} xl`}
         disabled={shift === undefined}
         onClick={() =>
           navigate(active ? { name: 'earning-form', finish: true } : { name: 'shift-start' })
@@ -234,6 +254,25 @@ export function ShiftButton() {
         <YenIcon size={24} />
         {active ? '稼働を終える' : '稼働を始める'}
       </button>
+      {active && (
+        <button
+          className={`btn ${onBreak ? 'primary' : 'secondary'}`}
+          disabled={saving}
+          onClick={() => void toggleBreak()}
+        >
+          {onBreak ? '休憩を終える' : '休憩する'}
+        </button>
+      )}
+      {active && (onBreak || rested > 0) && (
+        <p className="num" style={{ margin: 0, textAlign: 'center', fontWeight: 700 }}>
+          {[
+            onBreak ? `休憩中: ${timeString(new Date(active.breakStartedAt!))}から` : null,
+            rested > 0 ? `${onBreak ? 'これまでの休憩' : '休憩の合計'} ${rested}分` : null,
+          ]
+            .filter(Boolean)
+            .join(' ・ ')}
+        </p>
+      )}
       {active && (
         <p className="sub num" style={{ margin: 0, textAlign: 'center' }}>
           稼働中: {fmtMonthDay(active.date)} {active.startTime}から ・{' '}
@@ -410,12 +449,15 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
         setShift(s)
         // 前回と同じサービスを最初から選んでおく
         if (previous) setParts(partsOf(previous).map((p) => emptyPart(p.service)))
+        const now = new Date()
+        const rested = breakMinutesOf(s, now.getTime())
         setForm((f) => ({
           ...f,
           date: s.date,
           startOdo: String(s.startOdo),
           startTime: s.startTime,
-          endTime: timeString(new Date()),
+          endTime: timeString(now),
+          rest: rested > 0 ? String(rested) : '',
         }))
       } else if (selectedId) {
         const list = await deliveryRepository.listEarnings(selectedId)
@@ -690,6 +732,12 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
             <>
               <label htmlFor="e-rest">休憩</label>
               <div className="inrow">{input('rest', '休憩の分', '分')}</div>
+              {shift?.breakStartedAt !== undefined && (
+                <div className="hint num">
+                  休憩中のままなので、{timeString(new Date(shift.breakStartedAt))}
+                  から今までも休憩に入れています。違っていたら直してください
+                </div>
+              )}
               {autoMinutes >= 0 && (
                 <div className="auto num">稼働時間 {fmtMinutes(autoMinutes)}(自動)</div>
               )}
