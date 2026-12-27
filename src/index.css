@@ -525,6 +525,7 @@ body {
 }
 .field input[type='number'],
 .field input[type='text'],
+.field input[type='password'],
 .field input[type='date'],
 .field input[type='time'],
 .field input[type='month'],

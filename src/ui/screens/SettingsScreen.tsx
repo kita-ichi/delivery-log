@@ -291,6 +291,21 @@ export function SettingsScreen() {
 
         <div>
           <h2 className="card-h" style={{ margin: '0 4px 8px' }}>
+            自分の表へ送る
+          </h2>
+          <div className="list">
+            <button className="row" onClick={() => navigate({ name: 'sync' })}>
+              <div className="grow">
+                <div style={{ fontWeight: 700 }}>表へ送る(テスト)</div>
+                <div className="sub">見本を1件だけ送って試します。記録は送りません</div>
+              </div>
+              <ChevronRightIcon size={18} className="chev" />
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <h2 className="card-h" style={{ margin: '0 4px 8px' }}>
             アプリ情報
           </h2>
           <div className="list">

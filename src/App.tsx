@@ -14,6 +14,7 @@ import { MaintDetailScreen, MaintHistoryScreen, MaintNewScreen } from './ui/scre
 import { GraphScreen } from './ui/screens/GraphScreen'
 import { VehiclesScreen } from './ui/screens/VehiclesScreen'
 import { SettingsScreen } from './ui/screens/SettingsScreen'
+import { SyncScreen } from './ui/screens/SyncScreen'
 import { ReminderItemScreen, ReminderSettingsScreen } from './ui/screens/ReminderScreens'
 
 /** 起動失敗時のエラー画面(DBが開けない等。白画面のままにしない) */
@@ -46,7 +47,9 @@ function CurrentScreen() {
 
   // オンボーディング: 車両0台の間は車両登録(S-08)に固定
   // 設定だけは開ける(最初にバックアップを読み込めるように)
-  if (vehicles.length === 0 && route.name !== 'settings') return <VehiclesScreen openFormOnMount />
+  if (vehicles.length === 0 && route.name !== 'settings' && route.name !== 'sync') {
+    return <VehiclesScreen openFormOnMount />
+  }
 
   switch (route.name) {
     case 'home':
@@ -80,6 +83,8 @@ function CurrentScreen() {
       return <VehiclesScreen openFormOnMount={route.openForm} />
     case 'settings':
       return <SettingsScreen />
+    case 'sync':
+      return <SyncScreen />
     case 'reminders':
       return <ReminderSettingsScreen />
     case 'reminder-item':

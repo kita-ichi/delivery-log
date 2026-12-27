@@ -45,6 +45,7 @@ export type Route =
   | { name: 'graph' } // S-07
   | { name: 'vehicles'; openForm?: boolean } // S-08
   | { name: 'settings' } // S-09
+  | { name: 'sync' } // 自分の表へ送る(テスト)
   | { name: 'reminders' } // S-10 リマインダー設定
   /** S-10a 項目の追加・編集(全画面シート)。ruleId 省略 = 追加 */
   | { name: 'reminder-item'; ruleId?: string }
@@ -73,6 +74,7 @@ export const routeTab = (route: Route): TabName => {
       return 'maint'
     case 'vehicles':
     case 'settings':
+    case 'sync':
     case 'reminders':
     case 'reminder-item':
       return 'settings'
@@ -83,6 +85,7 @@ export const routeTab = (route: Route): TabName => {
 export const isModalRoute = (route: Route): boolean =>
   route.name === 'shift-start' ||
   route.name === 'goals' ||
+  route.name === 'sync' ||
   route.name === 'earning-form' ||
   route.name === 'fuel-new' ||
   route.name === 'fuel-detail' ||
