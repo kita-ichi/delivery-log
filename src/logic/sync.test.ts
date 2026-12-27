@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SAMPLE_RECORD, isSyncUrl, sendSample, toSyncRecord } from './sync'
+import { SAMPLE_RECORD, isSyncUrl, sendAll, sendSample, toSyncRecord, toSyncRecords } from './sync'
 
 const settings = { url: 'https://script.google.com/macros/s/AbC_1-2/exec', secret: 'himitsu' }
 const replying = (text: string) =>
@@ -50,7 +50,7 @@ describe('sendSample', () => {
     expect(JSON.parse(body).records.map((r: { id: string }) => r.id)).toEqual(['sample-1'])
   })
   it('断られた理由を返す', async () => {
-    for (const reason of ['secret', 'setup', 'busy'] as const) {
+    for (const reason of ['secret', 'setup', 'busy', 'shrink'] as const) {
       expect(await sendSample(settings, replying(JSON.stringify({ ok: false, reason })))).toEqual({
         ok: false,
         reason,
@@ -67,5 +67,27 @@ describe('sendSample', () => {
       throw new TypeError('Failed to fetch')
     })
     expect(await sendSample(settings, f)).toEqual({ ok: false, reason: 'offline' })
+  })
+})
+
+describe('sendAll', () => {
+  const list = [
+    { ...SAMPLE_RECORD, id: 'b', date: '2026-12-02' },
+    { ...SAMPLE_RECORD, id: 'a', date: '2026-12-02' },
+    { ...SAMPLE_RECORD, id: 'c', date: '2026-12-01' },
+  ]
+  it('並びが違っても同じ中身になる', () => {
+    expect(toSyncRecords(list).map((r) => r.id)).toEqual(['c', 'a', 'b'])
+    expect(toSyncRecords([...list].reverse())).toEqual(toSyncRecords(list))
+  })
+  it('全部の記録を送る。減ったことの確認は、頼んだときだけ付く', async () => {
+    const f = replying('{"ok":true,"result":"same"}')
+    expect(await sendAll(settings, toSyncRecords(list), false, f)).toEqual({ ok: true, result: 'same' })
+    await sendAll(settings, [], true, f)
+    const bodies = f.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
+    expect(bodies[0]).toMatchObject({ kind: 'sync', confirmShrink: false })
+    expect(bodies[0].records).toHaveLength(3)
+    expect(JSON.stringify(bodies[0])).not.toContain('メモ')
+    expect(bodies[1]).toMatchObject({ records: [], confirmShrink: true })
   })
 })

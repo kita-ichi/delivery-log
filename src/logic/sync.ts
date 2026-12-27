@@ -1,4 +1,4 @@
-/** 稼働の記録を、自分の表(スプレッドシート)へ送る。今は見本1件のテストだけ */
+/** 稼働の記録を、自分の表(スプレッドシート)へ送る。毎回すべての記録を送り、表の側で見比べてそろえる */
 import type { EarningPart, EarningRecord } from '../types/models'
 import { partsOf } from './earningParts'
 
@@ -68,9 +68,12 @@ export const SAMPLE_RECORD: EarningRecord = {
 export const isSyncUrl = (url: string): boolean =>
   /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)
 
+/** shrink = 記録が急に減ったので、表の側が止めた */
+export type SyncFailure = 'secret' | 'setup' | 'busy' | 'shrink' | 'offline' | 'rejected'
+
 export type SyncResult =
-  | { ok: true; result: 'added' | 'updated' }
-  | { ok: false; reason: 'secret' | 'setup' | 'busy' | 'offline' | 'rejected' }
+  | { ok: true; result: 'added' | 'updated' | 'same' }
+  | { ok: false; reason: SyncFailure }
 
 function parseReply(text: string): SyncResult {
   let v: unknown
@@ -80,35 +83,57 @@ function parseReply(text: string): SyncResult {
     return { ok: false, reason: 'rejected' } // Googleのエラー画面など
   }
   const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>
-  if (o.ok === true && (o.result === 'added' || o.result === 'updated')) {
+  if (o.ok === true && (o.result === 'added' || o.result === 'updated' || o.result === 'same')) {
     return { ok: true, result: o.result }
   }
   const reason = o.reason
   return {
     ok: false,
-    reason: reason === 'secret' || reason === 'setup' || reason === 'busy' ? reason : 'rejected',
+    reason:
+      reason === 'secret' || reason === 'setup' || reason === 'busy' || reason === 'shrink'
+        ? reason
+        : 'rejected',
   }
 }
 
-/** 見本を1件送る。合言葉はURLではなく中身に入れる */
-export async function sendSample(
+/** 合言葉はURLではなく中身に入れる */
+async function post(
   settings: SyncSettings,
-  fetchFn: typeof fetch = fetch,
+  content: Record<string, unknown>,
+  fetchFn: typeof fetch,
 ): Promise<SyncResult> {
   try {
     const res = await fetchFn(settings.url, {
       method: 'POST',
       // JSONと名乗ると、ブラウザが先に送る確認にGoogle側が答えられず止まる
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ secret: settings.secret, records: [toSyncRecord(SAMPLE_RECORD)] }),
+      body: JSON.stringify({ ...content, secret: settings.secret }),
       redirect: 'follow',
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
       cache: 'no-store',
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(60_000),
     })
     return parseReply(await res.text())
   } catch {
     return { ok: false, reason: 'offline' }
   }
 }
+
+/** 見本を1件送る */
+export const sendSample = (settings: SyncSettings, fetchFn: typeof fetch = fetch) =>
+  post(settings, { kind: 'sample', records: [toSyncRecord(SAMPLE_RECORD)] }, fetchFn)
+
+/** 送る形にそろえた全部の記録。並びは日付順で決まる(同じ中身なら同じ文字になる) */
+export const toSyncRecords = (records: readonly EarningRecord[]): SyncRecord[] =>
+  records
+    .map(toSyncRecord)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+
+/** 全部の記録を送る。confirmShrink は「記録が減ったのは正しい」と本人が確かめたときだけ */
+export const sendAll = (
+  settings: SyncSettings,
+  records: readonly SyncRecord[],
+  confirmShrink = false,
+  fetchFn: typeof fetch = fetch,
+) => post(settings, { kind: 'sync', records, confirmShrink }, fetchFn)

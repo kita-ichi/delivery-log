@@ -14,6 +14,7 @@ import { MaintDetailScreen, MaintHistoryScreen, MaintNewScreen } from './ui/scre
 import { GraphScreen } from './ui/screens/GraphScreen'
 import { VehiclesScreen } from './ui/screens/VehiclesScreen'
 import { SettingsScreen } from './ui/screens/SettingsScreen'
+import { SyncRunner } from './ui/SyncRunner'
 import { SyncScreen } from './ui/screens/SyncScreen'
 import { ReminderItemScreen, ReminderSettingsScreen } from './ui/screens/ReminderScreens'
 
@@ -103,6 +104,7 @@ function Shell() {
       <TabBar />
       <VehicleSheet />
       <Toast />
+      <SyncRunner />
     </div>
   )
 }

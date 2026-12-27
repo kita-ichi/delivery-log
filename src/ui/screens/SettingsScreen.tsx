@@ -22,6 +22,7 @@ import { ConfirmDialog } from '../components'
 import { downloadTextFile } from '../download'
 import { fmtDateFull } from '../format'
 import { ChevronRightIcon, DownloadIcon } from '../icons'
+import { syncSummary, useSyncState } from '../syncSettings'
 
 const APP_VERSION = '試作 0.3'
 
@@ -48,6 +49,7 @@ interface ReminderDigest {
 
 export function SettingsScreen() {
   const { vehicles, selectedVehicle, navigate, showToast, waitForReminderSeed } = useApp()
+  const syncState = useSyncState()
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null)
   const [reminderDigest, setReminderDigest] = useState<ReminderDigest | null>(null)
   const [exporting, setExporting] = useState(false)
@@ -296,8 +298,8 @@ export function SettingsScreen() {
           <div className="list">
             <button className="row" onClick={() => navigate({ name: 'sync' })}>
               <div className="grow">
-                <div style={{ fontWeight: 700 }}>表へ送る(テスト)</div>
-                <div className="sub">見本を1件だけ送って試します。記録は送りません</div>
+                <div style={{ fontWeight: 700 }}>表へ送る</div>
+                <div className="sub">{syncSummary(syncState)}</div>
               </div>
               <ChevronRightIcon size={18} className="chev" />
             </button>
