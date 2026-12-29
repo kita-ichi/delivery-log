@@ -26,11 +26,13 @@ import {
   type Period,
 } from '../../logic/period'
 import { costRates, distanceCost, summarizeMonth } from '../../logic/vehicleCost'
+import { sendsMemo } from '../../logic/sync'
 import { useApp } from '../AppContext'
 import { ConfirmDialog, Fab, ListAppBar, ModalAppBar, TargetVehicleRow } from '../components'
 import { fmtDateFull, fmtInt, fmtMonthDay, fmtWeekday, fmtYen, fmtYm, todayString } from '../format'
 import { ChevronRightIcon, YenIcon } from '../icons'
 import { GoalBar, NOW_LABELS } from '../GoalBar'
+import { useSyncState } from '../syncSettings'
 import { WeatherIcon, weatherColor } from '../weather'
 import { serviceEdge, serviceFill, serviceOutline } from '../serviceColors'
 import {
@@ -323,6 +325,7 @@ export function EarningListScreen() {
                         r.count !== null ? `${r.count}件` : null,
                         r.distanceKm !== null ? `${r.distanceKm}km` : null,
                         r.minutes !== null ? fmtMinutes(r.minutes) : null,
+                        r.enteredLater ? 'あとから入力' : null,
                       ]
                         .filter(Boolean)
                         .join(' ・ ')}
@@ -573,6 +576,15 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
   const [shift, setShift] = useState<ActiveShift | null>(null)
   const [saving, setSaving] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  /** 前回の終わりのメーター。過去の日付のときは入れない */
+  const [lastOdo, setLastOdo] = useState('')
+  const [later, setLater] = useState(true)
+  /** 新しく入れるとき、同じ日にもうある記録 */
+  const [sameDay, setSameDay] = useState<EarningRecord[]>([])
+  /** 同じ日の記録があるときの確認。more = 保存して続けて入れる */
+  const [duplicate, setDuplicate] = useState<{ more: boolean } | null>(null)
+  const isNew = !id && !finish
+  const sync = useSyncState()
   const selectedId = selectedVehicle?.id
   const back = () => navigate({ name: finish ? 'home' : 'earning-list' })
 
@@ -626,8 +638,9 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
       } else if (selectedId) {
         const list = await deliveryRepository.listEarnings(selectedId)
         if (cancelled) return
-        const last = latestWithEndOdo(list)
-        setForm((f) => ({ ...f, startOdo: last?.endOdo?.toString() ?? '' }))
+        const odo = latestWithEndOdo(list)?.endOdo?.toString() ?? ''
+        setLastOdo(odo)
+        setForm((f) => ({ ...f, startOdo: f.date < todayString() ? f.startOdo : odo }))
         if (list[0]) setParts(partsOf(list[0]).map((p) => emptyPart(p.service)))
       }
     })()
@@ -636,10 +649,32 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
     }
   }, [id, finish, selectedId, navigate])
 
+  useEffect(() => {
+    if (!isNew) return
+    let cancelled = false
+    void deliveryRepository.earningsOn(form.date).then((list) => {
+      if (!cancelled) setSameDay(list)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isNew, form.date])
+
   const vehicleId = original?.vehicleId ?? shift?.vehicleId ?? selectedId
   if (!vehicleId || (id && !original) || (finish && !shift)) return null
 
   const set = (key: FormKey, value: string) => setForm((f) => ({ ...f, [key]: value }))
+  const past = isNew ? form.date !== '' && form.date < todayString() : original?.enteredLater === true
+  const setDate = (date: string) =>
+    setForm((f) => ({
+      ...f,
+      date,
+      ...(isNew && date !== '' && date < todayString() && f.startOdo === lastOdo
+        ? { startOdo: '' }
+        : isNew && date >= todayString() && f.startOdo === ''
+          ? { startOdo: lastOdo }
+          : {}),
+    }))
   // 選択肢から消えたサービスも、その記録にあれば出す
   const services = [...SERVICES, ...parts.map((p) => p.service).filter((s) => !SERVICES.includes(s))]
   const toggleService = (service: string) =>
@@ -703,7 +738,7 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
         )
       : null
 
-  const save = async () => {
+  const save = async (more = false, checked = false) => {
     if (error || saving) return
     setSaving(true)
     const saved = parts.map((p) => ({
@@ -712,6 +747,15 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
       count: num(p.count),
     }))
     try {
+      if (isNew && !checked) {
+        const list = await deliveryRepository.earningsOn(form.date)
+        if (list.length > 0) {
+          setSameDay(list)
+          setDuplicate({ more })
+          setSaving(false)
+          return
+        }
+      }
       await deliveryRepository.saveEarning(
         {
           vehicleId,
@@ -730,10 +774,21 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
               }
             : {}),
           ...(form.memo.trim() ? { memo: form.memo.trim() } : {}),
+          ...(past && later ? { enteredLater: true } : {}),
         },
         id,
         finish,
       )
+      if (more) {
+        showToast('保存しました。次の日付を選んでください')
+        setSameDay(await deliveryRepository.earningsOn(form.date))
+        setForm({ ...blank, date: form.date })
+        setParts((list) => list.map((p) => emptyPart(p.service)))
+        setWeather([])
+        setSaving(false)
+        document.getElementById('e-date')?.scrollIntoView({ block: 'center' })
+        return
+      }
       showToast('保存しました')
       navigate({ name: 'earning-list' })
     } catch (err) {
@@ -775,6 +830,29 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
     </>
   )
   const opt = <span className="opt">任意</span>
+  const dateField = (
+    <div className="field">
+      <label htmlFor="e-date">{finish ? '始めた日' : '日付'}</label>
+      <input
+        id="e-date"
+        type="date"
+        value={form.date}
+        onChange={(e) => setDate(e.target.value)}
+      />
+      {isNew && sameDay.length > 0 && (
+        <div className="warnchip num">
+          この日の記録は、もう{sameDay.length}件あります:{' '}
+          {sameDay.map((r) => `${r.service} ${fmtYen(r.amount)}`).join(' / ')}
+        </div>
+      )}
+      {past && (
+        <label className="checkrow">
+          <input type="checkbox" checked={later} onChange={(e) => setLater(e.target.checked)} />
+          過去の分として、「あとから入力」の印を付ける
+        </label>
+      )}
+    </div>
+  )
 
   return (
     <section className="screen">
@@ -788,6 +866,7 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
         ) : (
           <TargetVehicleRow />
         )}
+        {isNew && dateField}
 
         <div className="field">
           <label htmlFor="e-endOdo">終わりのメーター(ODO) {opt}</label>
@@ -956,24 +1035,25 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
           )}
         </div>
 
+        {!isNew && dateField}
         <div className="field">
-          <label htmlFor="e-date">{finish ? '始めた日' : '日付'}</label>
-          <input
-            id="e-date"
-            type="date"
-            value={form.date}
-            onChange={(e) => set('date', e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="e-memo">メモ {opt}</label>
-          <input
+          <label htmlFor="e-memo">この日の感想・メモ {opt}</label>
+          <textarea
             id="e-memo"
-            type="text"
-            className="txt"
+            rows={5}
             value={form.memo}
             onChange={(e) => set('memo', e.target.value)}
           />
+          <div className="hint">
+            例: 注文の入り方、道の様子、疲れ、気づいたこと。お客様・住所・建物・お店の名前は書かないでください
+          </div>
+          {sync.auto && sync.memoFrom !== '' && (
+            <div className="hint">
+              {!original || sendsMemo(original, sync.memoFrom)
+                ? '保存すると、自分の表にも送ります'
+                : 'メモを送る設定より前の記録なので、このメモは表へ送りません'}
+            </div>
+          )}
         </div>
         {(id || finish) && (
           <button className="btn danger-text" onClick={() => setConfirm(true)}>
@@ -989,10 +1069,32 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
         >
           保存する
         </button>
+        {isNew && past && (
+          <button
+            className="btn secondary"
+            style={{ marginTop: 8 }}
+            disabled={error !== null || saving}
+            onClick={() => void save(true)}
+          >
+            保存して、続けて入れる
+          </button>
+        )}
         <p className="note">
           {error ?? (distance === null ? '入力OK(距離なしなので、車両費は計算しません)' : '入力OK')}
         </p>
       </div>
+      <ConfirmDialog
+        open={duplicate !== null}
+        title="別の稼働として足しますか?"
+        body={`${form.date === '' ? '' : fmtDateFull(form.date)}の記録は、もう${sameDay.length}件あります。同じ稼働なら、二重になるのでキャンセルしてください。`}
+        confirmLabel="足す"
+        onConfirm={() => {
+          const more = duplicate?.more ?? false
+          setDuplicate(null)
+          void save(more, true)
+        }}
+        onCancel={() => setDuplicate(null)}
+      />
       <ConfirmDialog
         open={confirm}
         title={finish ? '稼働を取り消しますか?' : 'この売上を削除しますか?'}

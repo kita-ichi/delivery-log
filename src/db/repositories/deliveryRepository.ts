@@ -63,6 +63,9 @@ export function createDeliveryRepository(database: AppDatabase) {
         (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
       )
     },
+    /** その日の記録(車両は問わない)。二重に入れないための確認に使う */
+    earningsOn: (date: string): Promise<EarningRecord[]> =>
+      database.earnings.filter((r) => r.date === date).toArray(),
     getEarning: (id: string) => database.earnings.get(id),
     /** id を渡すと上書き、省略すると追加。endShift なら稼働中の印も同時に消す */
     async saveEarning(input: EarningInput, id?: string, endShift = false): Promise<void> {

@@ -529,7 +529,8 @@ body {
 .field input[type='date'],
 .field input[type='time'],
 .field input[type='month'],
-.field select {
+.field select,
+.field textarea {
   appearance: none;
   border: 0;
   outline: none;
@@ -547,9 +548,31 @@ body {
   font-size: 28px;
   text-align: right;
 }
-.field input.txt {
+.field input.txt,
+.field textarea {
   font-size: 17px;
   font-weight: 400;
+}
+/* 欄の中のチェック。指で押しやすい高さにする */
+.field label.checkrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.field label.checkrow input {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  accent-color: var(--c-accent-deep);
+}
+/* 長く書いたら、欄も下へ伸びる */
+.field textarea {
+  display: block;
+  line-height: 1.6;
+  resize: vertical;
+  field-sizing: content;
+  min-height: 9.6em;
 }
 .field .unit {
   font-size: 13px;

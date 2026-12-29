@@ -24,7 +24,7 @@ import { fmtDateFull } from '../format'
 import { ChevronRightIcon, DownloadIcon } from '../icons'
 import { syncSummary, useSyncState } from '../syncSettings'
 
-const APP_VERSION = '試作 0.3'
+const APP_VERSION = '試作 1.1'
 
 /** エクスポート行(F-11)。DownloadIcon 付きのボタン */
 function ExportRow(props: { title: string; sub: string; onClick: () => void; disabled: boolean }) {

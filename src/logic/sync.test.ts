@@ -6,13 +6,22 @@ const replying = (text: string) =>
   vi.fn<typeof fetch>(async () => new Response(text, { status: 200 }))
 
 describe('toSyncRecord', () => {
-  it('決めた項目だけを写し、メモ・メーター・車両は送らない', () => {
+  it('決めた項目だけを写し、メーター・車両は送らない。メモは設定を入れるまで送らない', () => {
     expect(Object.keys(toSyncRecord(SAMPLE_RECORD)).sort()).toEqual(
       [
         'amount', 'breakMinutes', 'count', 'date', 'distanceKm', 'endTime', 'id', 'minutes',
         'parts', 'startTime', 'updatedAt', 'weather',
       ].sort(),
     )
+  })
+  it('メモは、設定を入れたあとに作った記録の分だけ送る。空なら空の文字', () => {
+    const at = '2026-12-29T10:00:00.000Z'
+    const memo = '雨が強い\n「長い」日だった'
+    const before = { ...SAMPLE_RECORD, memo, createdAt: '2026-12-29T09:59:59.999Z', updatedAt: '2026-12-30T00:00:00.000Z' }
+    expect(toSyncRecord(before, at)).not.toHaveProperty('memo')
+    expect(toSyncRecord({ ...before, createdAt: at }, at).memo).toBe(memo)
+    expect(toSyncRecord({ ...before, createdAt: at, memo: undefined }, at).memo).toBe('')
+    expect(toSyncRecord({ ...before, createdAt: at })).not.toHaveProperty('memo')
   })
   it('内訳や時刻の無い古い記録も送れる形になる', () => {
     const { parts: _p, startTime: _s, endTime: _e, breakMinutes: _b, weather: _w, ...old } = SAMPLE_RECORD
@@ -39,15 +48,27 @@ describe('isSyncUrl', () => {
 })
 
 describe('sendSample', () => {
-  it('見本1件だけを送り、合言葉はURLに入れず、メモは中身に無い', async () => {
-    const f = replying('{"ok":true,"result":"added"}')
+  it('見本1件だけを送り、合言葉はURLに入れない', async () => {
+    const f = replying('{"ok":true,"result":"added","version":3}')
     expect(await sendSample(settings, f)).toEqual({ ok: true, result: 'added' })
     const [url, init] = f.mock.calls[0]
     const body = String(init?.body)
     expect(url).toBe(settings.url)
-    expect(body).not.toContain('メモ')
+    expect(JSON.parse(body).records[0].memo).toBe(SAMPLE_RECORD.memo)
     expect(JSON.parse(body).secret).toBe('himitsu')
     expect(JSON.parse(body).records.map((r: { id: string }) => r.id)).toEqual(['sample-1'])
+  })
+  it('メモを捨てる古い受け取り口は、成功にしない', async () => {
+    const f = replying('{"ok":true,"result":"updated"}')
+    expect(await sendSample(settings, f)).toEqual({ ok: false, reason: 'old' })
+  })
+  it('「あとから入力」の印も送り、古い受け取り口なら成功にしない', async () => {
+    const list = toSyncRecords([{ ...SAMPLE_RECORD, enteredLater: true }])
+    expect(list[0].enteredLater).toBe(true)
+    expect(list[0]).not.toHaveProperty('memo')
+    const reply = (v: string) => replying(`{"ok":true,"result":"updated"${v}}`)
+    expect(await sendAll(settings, list, false, reply(''))).toEqual({ ok: false, reason: 'old' })
+    expect((await sendAll(settings, list, false, reply(',"version":3'))).ok).toBe(true)
   })
   it('断られた理由を返す', async () => {
     for (const reason of ['secret', 'setup', 'busy', 'shrink'] as const) {

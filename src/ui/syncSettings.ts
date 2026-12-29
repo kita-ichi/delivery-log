@@ -11,6 +11,8 @@ const KEY = 'delivery-log-sync'
 export interface SyncState extends SyncSettings {
   /** 本物の記録を自動で送るか。本人が入れるまで送らない */
   auto: boolean
+  /** メモを送る設定を入れた日時(ISO)。空なら送らない。これより前からある記録のメモは送らない */
+  memoFrom: string
   /** 最後に送れた中身の印。今の中身と違えば「まだ送っていない」 */
   sentDigest: string
   /** 最後に送れた日時(ISO) */
@@ -23,6 +25,7 @@ const EMPTY: SyncState = {
   url: '',
   secret: '',
   auto: false,
+  memoFrom: '',
   sentDigest: '',
   sentAt: '',
   pending: false,
@@ -45,6 +48,7 @@ function parse(raw: string): SyncState {
       url: text(v.url),
       secret: text(v.secret),
       auto: v.auto === true,
+      memoFrom: text(v.memoFrom),
       sentDigest: text(v.sentDigest),
       sentAt: text(v.sentAt),
       pending: v.pending === true,

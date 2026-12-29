@@ -347,6 +347,8 @@ export interface EarningRecord extends BaseEntity {
   /** サービスごとの内訳。無い記録は1サービスとして読む(logic/earningParts.ts) */
   parts?: EarningPart[]
   weather?: string[]
+  /** 過去の分を、あとから入れた印。付けないときは項目ごと無い */
+  enteredLater?: true
   memo?: string
 }
 

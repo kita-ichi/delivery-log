@@ -10,9 +10,9 @@ async function digestOf(text: string): Promise<string> {
 
 /** 送る必要が無ければ null */
 async function sendOnce(confirmShrink: boolean): Promise<SyncResult | null> {
-  const { url, secret, auto } = loadSyncState()
+  const { url, secret, auto, memoFrom } = loadSyncState()
   if (!auto || !isSyncUrl(url) || secret === '') return null
-  const records = toSyncRecords(await db.earnings.toArray())
+  const records = toSyncRecords(await db.earnings.toArray(), memoFrom)
   const digest = await digestOf(JSON.stringify(records))
   const before = loadSyncState()
   if (before.sentDigest === digest) {

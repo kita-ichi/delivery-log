@@ -7,6 +7,7 @@ import { runSync } from '../syncJob'
 import { clearSyncState, fmtSentAt, updateSyncState, useSyncState } from '../syncSettings'
 
 const FAILURES: Record<SyncFailure, string> = {
+  old: '受け取り口のプログラムが古いので、メモや「あとから入力」の印が表に入りません。新しいものに貼り替えてください',
   secret: '合言葉が違います。もう一度コピーして貼ってください',
   setup: '表の準備がまだです。Googleの画面で setup を実行してください',
   busy: '混み合っています。あとで自動で送り直します',
@@ -23,7 +24,7 @@ export function SyncScreen() {
   const [form, setForm] = useState({ url: state.url, secret: state.secret })
   const [sending, setSending] = useState(false)
   const [sample, setSample] = useState<{ ok: boolean; text: string } | null>(null)
-  const [confirming, setConfirming] = useState<'auto' | 'shrink' | null>(null)
+  const [confirming, setConfirming] = useState<'auto' | 'memo' | 'shrink' | null>(null)
   const url = form.url.trim()
   const secret = form.secret.trim()
   const urlBad = url !== '' && !isSyncUrl(url)
@@ -63,6 +64,15 @@ export function SyncScreen() {
       updateSyncState({ url, secret, auto: true, pending: true, failure: null })
       await runSync()
     })
+  /** 受け取り口がメモに対応しているかを見本で確かめてから、設定を入れる */
+  const startMemo = () =>
+    run(async () => {
+      const r = await sendSample({ url: state.url, secret: state.secret })
+      if (r.ok) {
+        updateSyncState({ memoFrom: new Date().toISOString() })
+        setSample({ ok: true, text: 'これから新しく記録する稼働のメモを送ります' })
+      } else setSample({ ok: false, text: FAILURES[r.reason] })
+    })
   const clear = () => {
     clearSyncState()
     setForm({ url: '', secret: '' })
@@ -79,7 +89,7 @@ export function SyncScreen() {
             <div className="grow">
               <div style={{ fontWeight: 700 }}>記録を自動で送る</div>
               <div className="sub">
-                日付・時刻・休憩・距離・天気・売上・件数を送ります。メモ・メーター・車両は送りません
+                日付・時刻・休憩・距離・天気・売上・件数を送ります。メーター・車両は送りません
               </div>
             </div>
             <span className="switch">
@@ -91,6 +101,28 @@ export function SyncScreen() {
                   e.target.checked ? setConfirming('auto') : updateSyncState({ auto: false })
                 }
                 aria-label="記録を自動で送る"
+              />
+              <span className="knob" />
+            </span>
+          </div>
+          <div className="row static">
+            <div className="grow">
+              <div style={{ fontWeight: 700 }}>感想・メモも送る</div>
+              <div className="sub">
+                これを入れたあとに、新しく記録した稼働の分だけ送ります。今までの稼働のメモは送りません
+              </div>
+            </div>
+            <span className="switch">
+              <input
+                type="checkbox"
+                checked={state.auto && state.memoFrom !== ''}
+                disabled={sending || !state.auto}
+                onChange={(e) => {
+                  setSample(null)
+                  if (e.target.checked) setConfirming('memo')
+                  else updateSyncState({ memoFrom: '' })
+                }}
+                aria-label="感想・メモも送る"
               />
               <span className="knob" />
             </span>
@@ -177,17 +209,26 @@ export function SyncScreen() {
       )}
       <ConfirmDialog
         open={confirming !== null}
-        title={confirming === 'shrink' ? 'このまま送りますか?' : '自動で送り始めますか?'}
+        title={
+          confirming === 'shrink'
+            ? 'このまま送りますか?'
+            : confirming === 'memo'
+              ? '感想・メモも送りますか?'
+              : '自動で送り始めますか?'
+        }
         body={
           confirming === 'shrink'
             ? 'この端末に無い記録は、表で「削除」の印が付きます。'
-            : '今までの記録も、まとめて表へ送ります。このあとは、記録を保存・修正・削除するたびに送ります。'
+            : confirming === 'memo'
+              ? 'これから新しく記録する稼働の感想・メモを、自分の表へ送ります。今までの稼働のメモは送りません。見本を1件送って、受け取り口を確かめます。'
+              : '今までの記録も、まとめて表へ送ります。このあとは、記録を保存・修正・削除するたびに送ります。'
         }
         confirmLabel={confirming === 'shrink' ? 'このまま送る' : '送り始める'}
         onConfirm={() => {
           const kind = confirming
           setConfirming(null)
-          void (kind === 'shrink' ? run(async () => void (await runSync(true))) : start())
+          if (kind === 'shrink') void run(async () => void (await runSync(true)))
+          else void (kind === 'memo' ? startMemo() : start())
         }}
         onCancel={() => setConfirming(null)}
       />
