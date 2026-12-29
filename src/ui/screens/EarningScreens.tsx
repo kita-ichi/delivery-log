@@ -282,6 +282,13 @@ export function EarningListScreen() {
             <b className="num">{rates.perKm.toFixed(1)}円</b>
             <ChevronRightIcon size={18} className="chev" />
           </button>
+          <button className="row" onClick={() => navigate({ name: 'bulk' })}>
+            <div className="grow">
+              <div style={{ fontWeight: 700 }}>過去の稼働をまとめて入れる</div>
+              <div className="sub">表や文を貼って、何日分も一度に入れる</div>
+            </div>
+            <ChevronRightIcon size={18} className="chev" />
+          </button>
         </div>
 
         {data && list.length === 0 ? (

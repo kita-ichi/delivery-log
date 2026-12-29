@@ -27,6 +27,7 @@ export interface MaintPreset {
 export type Route =
   | { name: 'home' } // S-01
   | { name: 'earning-list' } // 売上(試作で追加)
+  | { name: 'bulk' } // 過去の稼働をまとめて入れる
   | { name: 'shift-start' } // 稼働を始める
   | { name: 'earning-form'; id?: string; finish?: boolean } // id 省略 = 追加 / finish = 稼働を終える
   | { name: 'costs' } // 車両費の目安
@@ -60,6 +61,7 @@ export const routeTab = (route: Route): TabName => {
     case 'earning-list':
     case 'shift-start':
     case 'earning-form':
+    case 'bulk':
     case 'costs':
     case 'goals':
       return 'earning'
@@ -84,6 +86,7 @@ export const routeTab = (route: Route): TabName => {
 /** 入力・詳細画面はタブバー非表示のモーダル扱い(§0.1) */
 export const isModalRoute = (route: Route): boolean =>
   route.name === 'shift-start' ||
+  route.name === 'bulk' ||
   route.name === 'goals' ||
   route.name === 'sync' ||
   route.name === 'earning-form' ||

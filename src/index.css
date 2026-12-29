@@ -2232,3 +2232,53 @@ body {
 .goalbar.done .track span {
   background: var(--c-success);
 }
+
+/* 過去の稼働をまとめて入れる */
+.field textarea.bulk {
+  font-size: 16px;
+  white-space: pre;
+  overflow: auto;
+  max-height: 50vh;
+}
+.sample {
+  margin: 4px 0;
+  padding: 8px;
+  overflow-x: auto;
+  border-radius: var(--r-sm);
+  background: var(--c-bg);
+  font-size: 13px;
+  tab-size: 12;
+}
+.bulkrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--c-line);
+}
+.bulkrow .grow {
+  flex: 1;
+  min-width: 0;
+}
+.bulkrow input {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  accent-color: var(--c-accent-deep);
+}
+.bulkrow .btn {
+  width: auto;
+}
+.bulkrow .src {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.bulkrow .err {
+  color: var(--c-danger);
+  font-size: 13px;
+  font-weight: 700;
+}
+.bulkrow .note {
+  color: var(--c-warn-ink);
+  font-size: 13px;
+}

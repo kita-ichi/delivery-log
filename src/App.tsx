@@ -6,6 +6,7 @@ import { AppProvider, useApp } from './ui/AppContext'
 import { TabBar, Toast, VehicleSheet } from './ui/components'
 import { HomeScreen } from './ui/screens/HomeScreen'
 import { EarningFormScreen, EarningListScreen, ShiftStartScreen } from './ui/screens/EarningScreens'
+import { BulkScreen } from './ui/screens/BulkScreen'
 import { CostScreen } from './ui/screens/CostScreen'
 import { GoalScreen } from './ui/screens/GoalScreen'
 import { FuelDetailScreen, FuelNewScreen } from './ui/screens/FuelFormScreens'
@@ -59,6 +60,8 @@ function CurrentScreen() {
       return <EarningListScreen />
     case 'earning-form':
       return <EarningFormScreen id={route.id} finish={route.finish} key={route.id ?? 'new'} />
+    case 'bulk':
+      return <BulkScreen />
     case 'shift-start':
       return <ShiftStartScreen />
     case 'costs':

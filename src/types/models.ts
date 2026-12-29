@@ -349,6 +349,8 @@ export interface EarningRecord extends BaseEntity {
   weather?: string[]
   /** 過去の分を、あとから入れた印。付けないときは項目ごと無い */
   enteredLater?: true
+  /** まとめて貼って入れた分の番号。取り消すときに使う */
+  batchId?: string
   memo?: string
 }
 

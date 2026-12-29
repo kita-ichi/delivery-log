@@ -8,6 +8,15 @@ import { assertNumber, newId, nowIso } from './helpers'
 export type EarningInput = Omit<EarningRecord, 'id' | 'createdAt' | 'updatedAt'>
 export type CostItemInput = Omit<VehicleCostItem, 'id' | 'createdAt' | 'updatedAt'>
 
+export interface EarningBatch {
+  id: string
+  /** 入れた日時(ISO) */
+  at: string
+  count: number
+  from: string
+  to: string
+}
+
 function checkEarning(v: EarningInput): void {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date)) throw new Error('日付が正しくありません')
   assertNumber('amount', v.amount, { min: 0 })
@@ -79,11 +88,57 @@ export function createDeliveryRepository(database: AppDatabase) {
           id: old?.id ?? newId(),
           createdAt: old?.createdAt ?? now,
           updatedAt: now,
+          // 直しても、まとめて入れた分の番号は残す
+          ...(old?.batchId ? { batchId: old.batchId } : {}),
         })
         if (endShift) await database.settings.delete(KEY_ACTIVE_SHIFT)
       })
     },
     removeEarning: (id: string) => database.earnings.delete(id),
+
+    /** 日付ごとの、今ある記録(車両は問わない) */
+    async earningsByDate(): Promise<Map<string, EarningRecord[]>> {
+      const map = new Map<string, EarningRecord[]>()
+      await database.earnings.each((r) => {
+        map.set(r.date, [...(map.get(r.date) ?? []), r])
+      })
+      return map
+    },
+    /** まとめて足す。1つでもだめなら、1件も入れない。取り消しに使う番号を返す */
+    async addBatch(list: readonly EarningInput[]): Promise<string> {
+      list.forEach(checkEarning)
+      const batchId = newId()
+      const now = nowIso()
+      await database.transaction('rw', database.earnings, async () => {
+        const before = await database.earnings.count()
+        await database.earnings.bulkAdd(
+          list.map((v) => ({ ...v, batchId, id: newId(), createdAt: now, updatedAt: now })),
+        )
+        if ((await database.earnings.count()) !== before + list.length) {
+          throw new Error('保存した件数が合いません')
+        }
+      })
+      return batchId
+    },
+    /** まとめて入れた分の一覧。新しい順 */
+    async listBatches(): Promise<EarningBatch[]> {
+      const map = new Map<string, EarningBatch>()
+      await database.earnings.each((r) => {
+        if (!r.batchId) return
+        const b = map.get(r.batchId)
+        if (!b) {
+          map.set(r.batchId, { id: r.batchId, at: r.createdAt, count: 1, from: r.date, to: r.date })
+          return
+        }
+        b.count++
+        if (r.date < b.from) b.from = r.date
+        if (r.date > b.to) b.to = r.date
+      })
+      return [...map.values()].sort((a, b) => b.at.localeCompare(a.at))
+    },
+    /** まとめて入れた分だけを消す */
+    removeBatch: (batchId: string): Promise<number> =>
+      database.earnings.filter((r) => r.batchId === batchId).delete(),
 
     async listCosts(vehicleId: string): Promise<VehicleCostItem[]> {
       const list = await database.costItems.where('vehicleId').equals(vehicleId).toArray()

@@ -10,9 +10,12 @@ async function digestOf(text: string): Promise<string> {
 
 /** 送る必要が無ければ null */
 async function sendOnce(confirmShrink: boolean): Promise<SyncResult | null> {
-  const { url, secret, auto, memoFrom } = loadSyncState()
+  const { url, secret, auto, memoFrom, undoneBatch } = loadSyncState()
   if (!auto || !isSyncUrl(url) || secret === '') return null
-  const records = toSyncRecords(await db.earnings.toArray(), memoFrom)
+  const all = await db.earnings.toArray()
+  const records = toSyncRecords(all, memoFrom)
+  // 消し終わる前に読んだときは、まだ通さない
+  const undone = undoneBatch !== '' && !all.some((r) => r.batchId === undoneBatch)
   const digest = await digestOf(JSON.stringify(records))
   const before = loadSyncState()
   if (before.sentDigest === digest) {
@@ -21,13 +24,19 @@ async function sendOnce(confirmShrink: boolean): Promise<SyncResult | null> {
     return null
   }
   updateSyncState({ pending: true })
-  const result = await sendAll({ url, secret }, records, confirmShrink)
+  const result = await sendAll({ url, secret }, records, confirmShrink || undone)
   // 送っている間に、送り先を消した・変えた・止めたときは、結果を書かない
   const now = loadSyncState()
   if (!now.auto || now.url !== url || now.secret !== secret) return null
   updateSyncState(
     result.ok
-      ? { sentDigest: digest, sentAt: new Date().toISOString(), pending: false, failure: null }
+      ? {
+          sentDigest: digest,
+          sentAt: new Date().toISOString(),
+          pending: false,
+          failure: null,
+          ...(undone && now.undoneBatch === undoneBatch ? { undoneBatch: '' } : {}),
+        }
       : { pending: true, failure: result.reason },
   )
   return result

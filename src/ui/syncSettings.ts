@@ -19,6 +19,11 @@ export interface SyncState extends SyncSettings {
   sentAt: string
   pending: boolean
   failure: SyncFailure | null
+  /**
+   * まとめて入れた分を取り消したときの番号。表から消えるのは本人が選んだことなので、
+   * 次の1回だけ「急に減ったら止まる」を通す。送れたら空に戻す
+   */
+  undoneBatch: string
 }
 
 const EMPTY: SyncState = {
@@ -30,6 +35,7 @@ const EMPTY: SyncState = {
   sentAt: '',
   pending: false,
   failure: null,
+  undoneBatch: '',
 }
 
 const listeners = new Set<() => void>()
@@ -53,6 +59,7 @@ function parse(raw: string): SyncState {
       sentAt: text(v.sentAt),
       pending: v.pending === true,
       failure: v.failure ?? null,
+      undoneBatch: text(v.undoneBatch),
     }
   } catch {
     return EMPTY
