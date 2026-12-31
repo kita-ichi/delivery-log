@@ -18,7 +18,7 @@ async function seed() {
   const v = await repo.createVehicleRepository(db).create({ vehicleType: 'motorcycle', name: 'テスト車' })
   await repo.createFuelRecordRepository(db).create({ vehicleId: v.id, date: '2026-12-01', odo: 100, fuelAmount: 5 })
   const d = repo.createDeliveryRepository(db)
-  await d.saveEarning({ vehicleId: v.id, date: '2026-12-02', service: '出前館', amount: 4000, count: 8, minutes: null, distanceKm: 30.5, weather: ['雨'], parts: [{ service: '出前館', amount: 4000, count: 8 }] })
+  await d.saveEarning({ vehicleId: v.id, date: '2026-12-02', service: '出前館', amount: 4000, count: 8, minutes: null, distanceKm: 30.5, weather: ['雨'], temp: { max: 8.5, min: -1.2, state: 'day' }, parts: [{ service: '出前館', amount: 4000, count: 8 }] })
   await d.saveGoals({ day: 8000, week: null, month: 100000 })
   await d.saveCost({ vehicleId: v.id, name: ' 任意保険 ', cost: 45000, basis: 'month', interval: 12 })
   return v

@@ -7,7 +7,7 @@ import { runSync } from '../syncJob'
 import { clearSyncState, fmtSentAt, updateSyncState, useSyncState } from '../syncSettings'
 
 const FAILURES: Record<SyncFailure, string> = {
-  old: '受け取り口のプログラムが古いので、メモや「あとから入力」の印が表に入りません。新しいものに貼り替えてください',
+  old: '受け取り口のプログラムが古いので、気温・メモ・「あとから入力」の印のどれかが表に入りません。新しいものに貼り替えてください',
   secret: '合言葉が違います。もう一度コピーして貼ってください',
   setup: '表の準備がまだです。Googleの画面で setup を実行してください',
   busy: '混み合っています。あとで自動で送り直します',
@@ -89,7 +89,7 @@ export function SyncScreen() {
             <div className="grow">
               <div style={{ fontWeight: 700 }}>記録を自動で送る</div>
               <div className="sub">
-                日付・時刻・休憩・距離・天気・売上・件数を送ります。メーター・車両は送りません
+                日付・時刻・休憩・距離・天気・気温・売上・件数を送ります。メーター・車両は送りません
               </div>
             </div>
             <span className="switch">

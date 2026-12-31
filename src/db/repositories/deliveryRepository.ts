@@ -1,6 +1,6 @@
 /** 配達の売上と、車両費の目安のリポジトリ(試作で追加) */
 import { db, type AppDatabase } from '../database'
-import type { EarningRecord, VehicleCostItem } from '../../types/models'
+import type { DayTemp, EarningRecord, VehicleCostItem } from '../../types/models'
 import { beginBreak, finishBreak, parseActiveShift, type ActiveShift } from '../../logic/shift'
 import { parseGoals, type Goals } from '../../logic/goals'
 import { assertNumber, newId, nowIso } from './helpers'
@@ -23,6 +23,10 @@ function checkEarning(v: EarningInput): void {
   assertNumber('count', v.count, { min: 0, nullable: true })
   assertNumber('minutes', v.minutes, { min: 0, nullable: true })
   assertNumber('distanceKm', v.distanceKm, { min: 0, nullable: true })
+  if (v.temp) {
+    assertNumber('tempMin', v.temp.min, { min: -60 })
+    assertNumber('tempMax', v.temp.max, { min: v.temp.min })
+  }
   for (const p of v.parts ?? []) {
     assertNumber('amount', p.amount, { min: 0 })
     assertNumber('count', p.count, { min: 0, nullable: true })
@@ -94,6 +98,14 @@ export function createDeliveryRepository(database: AppDatabase) {
         if (endShift) await database.settings.delete(KEY_ACTIVE_SHIFT)
       })
     },
+    /**
+     * その日の記録に、観測した気温を入れる。手で入れたものと、1日分がそろったものは変えない。
+     * 本人が直したのではないので、更新日時は変えない
+     */
+    fillTemp: (date: string, temp: DayTemp): Promise<number> =>
+      database.earnings
+        .filter((r) => r.date === date && (!r.temp || r.temp.state === 'sofar'))
+        .modify({ temp }),
     removeEarning: (id: string) => database.earnings.delete(id),
 
     /** 日付ごとの、今ある記録(車両は問わない) */

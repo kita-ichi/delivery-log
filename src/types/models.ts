@@ -322,6 +322,14 @@ export interface EarningPart {
   count: number | null
 }
 
+/** その日の最高・最低気温(℃) */
+export interface DayTemp {
+  max: number
+  min: number
+  /** sofar = その日の途中までの観測 / day = 1日分の観測 / hand = 手で入れた(自動では変えない) */
+  state: 'sofar' | 'day' | 'hand'
+}
+
 /** 配達の売上(試作で追加)。1回の稼働で1件 */
 export interface EarningRecord extends BaseEntity {
   vehicleId: string
@@ -347,6 +355,7 @@ export interface EarningRecord extends BaseEntity {
   /** サービスごとの内訳。無い記録は1サービスとして読む(logic/earningParts.ts) */
   parts?: EarningPart[]
   weather?: string[]
+  temp?: DayTemp
   /** 過去の分を、あとから入れた印。付けないときは項目ごと無い */
   enteredLater?: true
   /** まとめて貼って入れた分の番号。取り消すときに使う */

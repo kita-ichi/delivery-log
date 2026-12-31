@@ -1,5 +1,6 @@
 /** 配達の売上: 月のまとめと一覧 / 入力・編集(試作で追加) */
 import { useEffect, useMemo, useState } from 'react'
+import { liveQuery } from 'dexie'
 import type { EarningRecord, FuelRecord, VehicleCostItem } from '../../types/models'
 import { deliveryRepository, fuelRecordRepository } from '../../db/repositories'
 import {
@@ -27,12 +28,14 @@ import {
 } from '../../logic/period'
 import { costRates, distanceCost, summarizeMonth } from '../../logic/vehicleCost'
 import { sendsMemo } from '../../logic/sync'
+import { TEMP_DAYS, fmtTemp, needsTemp } from '../../logic/temperature'
 import { useApp } from '../AppContext'
 import { ConfirmDialog, Fab, ListAppBar, ModalAppBar, TargetVehicleRow } from '../components'
 import { fmtDateFull, fmtInt, fmtMonthDay, fmtWeekday, fmtYen, fmtYm, todayString } from '../format'
 import { ChevronRightIcon, YenIcon } from '../icons'
 import { GoalBar, NOW_LABELS } from '../GoalBar'
 import { useSyncState } from '../syncSettings'
+import { useTempPlace } from '../tempPlace'
 import { WeatherIcon, weatherColor } from '../weather'
 import { serviceEdge, serviceFill, serviceOutline } from '../serviceColors'
 import {
@@ -52,26 +55,26 @@ export interface DeliveryData {
   goals: Goals
 }
 
-/** 選択中の車両の売上・給油・費用をまとめて読む。読み込み中は null */
+/** 選択中の車両の売上・給油・費用をまとめて読む。記録が変われば読み直す(気温はあとから入る)。読み込み中は null */
 export function useDeliveryData(): DeliveryData | null {
   const { selectedVehicle } = useApp()
   const vehicleId = selectedVehicle?.id
   const [state, setState] = useState<{ vehicleId: string; data: DeliveryData } | null>(null)
   useEffect(() => {
     if (!vehicleId) return
-    let cancelled = false
-    void (async () => {
-      const [earnings, fuels, costs, goals] = await Promise.all([
+    const watching = liveQuery(() =>
+      Promise.all([
         deliveryRepository.listEarnings(vehicleId),
         fuelRecordRepository.listByVehicle(vehicleId, 'asc'),
         deliveryRepository.listCosts(vehicleId),
         deliveryRepository.getGoals(),
-      ])
-      if (!cancelled) setState({ vehicleId, data: { earnings, fuels, costs, goals } })
-    })()
-    return () => {
-      cancelled = true
-    }
+      ]),
+    ).subscribe({
+      next: ([earnings, fuels, costs, goals]) =>
+        setState({ vehicleId, data: { earnings, fuels, costs, goals } }),
+      error: (err) => console.error('記録の読み込みに失敗:', err),
+    })
+    return () => watching.unsubscribe()
   }, [vehicleId])
   return state && state.vehicleId === vehicleId ? state.data : null
 }
@@ -327,6 +330,12 @@ export function EarningListScreen() {
                       時給 {fmtYen(perHour(r.amount, r.minutes))} ・ 1件{' '}
                       {fmtYen(perOrder(r.amount, r.count))}
                     </div>
+                    {r.temp && (
+                      <div className="sub num">
+                        {fmtTemp(r.temp)}
+                        {r.temp.state === 'sofar' && '(途中まで)'}
+                      </div>
+                    )}
                     <div className="sub num">
                       {[
                         r.count !== null ? `${r.count}件` : null,
@@ -559,6 +568,8 @@ const blank = {
   rest: '',
   hours: '',
   mins: '',
+  tempMax: '',
+  tempMin: '',
   memo: '',
 }
 type FormKey = keyof typeof blank
@@ -592,6 +603,7 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
   const [duplicate, setDuplicate] = useState<{ more: boolean } | null>(null)
   const isNew = !id && !finish
   const sync = useSyncState()
+  const tempPlace = useTempPlace()
   const selectedId = selectedVehicle?.id
   const back = () => navigate({ name: finish ? 'home' : 'earning-list' })
 
@@ -621,6 +633,8 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
           rest: r.breakMinutes?.toString() ?? '',
           hours: r.minutes !== null ? String(Math.floor(r.minutes / 60)) : '',
           mins: r.minutes !== null ? String(r.minutes % 60) : '',
+          tempMax: r.temp?.max.toString() ?? '',
+          tempMin: r.temp?.min.toString() ?? '',
           memo: r.memo ?? '',
         })
       } else if (finish) {
@@ -704,6 +718,20 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
   const rest = num(form.rest)
   const hours = num(form.hours)
   const mins = num(form.mins)
+  const tempMax = num(form.tempMax)
+  const tempMin = num(form.tempMin)
+  /** 自動で入った気温を、直していない */
+  const tempKept =
+    original?.temp !== undefined && original.temp.max === tempMax && original.temp.min === tempMin
+  /** 保存する気温。自動の分は、日付を変えたら入れ直す */
+  const temp =
+    tempMax === null || tempMin === null
+      ? undefined
+      : tempKept && original.temp!.state !== 'hand'
+        ? original.date === form.date
+          ? original.temp
+          : undefined
+        : { max: tempMax, min: tempMin, state: 'hand' as const }
   // メーターと時刻は、両方そろったら自動計算。そろわなければ手入力
   const autoDistance = odoDistance(startOdo, endOdo)
   const autoMinutes = shiftMinutes(form.startTime, form.endTime, rest ?? 0)
@@ -725,6 +753,10 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
               ? '稼働時間を確認してください(分は0〜59)'
               : autoDistance === null && !okNum(manualDistance)
                 ? '距離は0以上で入れてください'
+                : (tempMax === null) !== (tempMin === null)
+                  ? '気温は、最高と最低の両方を入れてください(空なら両方とも空に)'
+                : tempMax !== null && tempMin !== null && (tempMax < tempMin || tempMin < -60 || tempMax > 60)
+                  ? '最高気温と最低気温を確認してください'
                 : parts.length === 0
                   ? 'サービスを選んでください'
                   : parts.some((p) => !okInt(num(p.count)))
@@ -770,6 +802,7 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
           ...totalParts(saved),
           parts: saved,
           ...(weather.length > 0 ? { weather } : {}),
+          ...(temp ? { temp } : {}),
           minutes,
           distanceKm: distance,
           ...(autoDistance !== null ? { startOdo: startOdo!, endOdo: endOdo! } : {}),
@@ -834,6 +867,22 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
         onChange={(e) => set(key, e.target.value)}
       />
       <span className="unit">{unit}</span>
+    </>
+  )
+  // 氷点下があるので、「−」を打てるキーボードにする
+  const tempInput = (key: 'tempMax' | 'tempMin', label: string) => (
+    <>
+      <span className="unit">{label}</span>
+      <input
+        aria-label={`${label}気温`}
+        type="number"
+        step="0.1"
+        className="num-lg"
+        placeholder="—"
+        value={form[key]}
+        onChange={(e) => set(key, e.target.value)}
+      />
+      <span className="unit">℃</span>
     </>
   )
   const opt = <span className="opt">任意</span>
@@ -995,6 +1044,27 @@ export function EarningFormScreen({ id, finish = false }: { id?: string; finish?
               <span>{w}</span>
             </button>
           ))}
+        </div>
+
+        <div className="field">
+          <label>気温 {opt}</label>
+          <div className="inrow">
+            {tempInput('tempMax', '最高')}
+            {tempInput('tempMin', '最低')}
+          </div>
+          <div className="hint">
+            {temp && temp.state !== 'hand'
+              ? temp.state === 'day'
+                ? '気象庁の記録から自動で入りました'
+                : '保存したときまでの気温です。次の日からアプリを開いたときに、1日分へ直ります'
+              : temp
+                ? '手で入れた気温は、自動では変わりません'
+                : !tempPlace
+                  ? '設定の「気温」で観測所を選ぶと、自動で入ります'
+                  : form.date === '' || needsTemp({ date: form.date }, Date.now())
+                    ? `空のまま保存すると、気象庁の記録(${tempPlace.name})から自動で入ります`
+                    : `自動で入るのは、${TEMP_DAYS}日前までの分です`}
+          </div>
         </div>
 
         <div className="field">

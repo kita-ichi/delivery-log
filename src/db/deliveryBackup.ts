@@ -138,6 +138,11 @@ export function parseBackup(text: string): ParsedBackup {
             [r.startTime, r.endTime].every((v) => v === undefined || typeof v === 'string') &&
             (r.weather === undefined ||
               (Array.isArray(r.weather) && r.weather.every((w) => typeof w === 'string'))) &&
+            (r.temp === undefined ||
+              (isRow(r.temp) &&
+                isNum(r.temp.max) &&
+                isNum(r.temp.min) &&
+                ['sofar', 'day', 'hand'].includes(r.temp.state as string))) &&
             (r.parts === undefined ||
               (Array.isArray(r.parts) &&
                 r.parts.length > 0 &&
@@ -201,7 +206,7 @@ export function createDeliveryBackup(db: AppDatabase) {
       const names = new Map((await db.vehicles.toArray()).map((v) => [v.id, v.name]))
       const list = (await db.earnings.toArray()).sort((a, b) => a.date.localeCompare(b.date))
       const table = [
-        ['日付', '車両名', 'サービス', '売上(円)', '件数', '稼働時間(分)', '距離(km)', '開始メーター', '終了メーター', '開始時刻', '終了時刻', '休憩(分)', '天気', '内訳', 'メモ'],
+        ['日付', '車両名', 'サービス', '売上(円)', '件数', '稼働時間(分)', '距離(km)', '開始メーター', '終了メーター', '開始時刻', '終了時刻', '休憩(分)', '天気', '最高気温', '最低気温', '内訳', 'メモ'],
         ...list.map((r) => [
           r.date,
           names.get(r.vehicleId),
@@ -216,6 +221,8 @@ export function createDeliveryBackup(db: AppDatabase) {
           r.endTime,
           r.breakMinutes,
           r.weather?.join('・'),
+          r.temp?.max,
+          r.temp?.min,
           partsOf(r)
             .map((p) => `${p.service} ${p.amount}円${p.count === null ? '' : ` ${p.count}件`}`)
             .join(' / '),

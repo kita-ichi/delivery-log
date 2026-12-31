@@ -17,6 +17,8 @@ import { VehiclesScreen } from './ui/screens/VehiclesScreen'
 import { SettingsScreen } from './ui/screens/SettingsScreen'
 import { SyncRunner } from './ui/SyncRunner'
 import { SyncScreen } from './ui/screens/SyncScreen'
+import { TempRunner } from './ui/TempRunner'
+import { TempScreen } from './ui/screens/TempScreen'
 import { ReminderItemScreen, ReminderSettingsScreen } from './ui/screens/ReminderScreens'
 
 /** 起動失敗時のエラー画面(DBが開けない等。白画面のままにしない) */
@@ -89,6 +91,8 @@ function CurrentScreen() {
       return <SettingsScreen />
     case 'sync':
       return <SyncScreen />
+    case 'temp':
+      return <TempScreen />
     case 'reminders':
       return <ReminderSettingsScreen />
     case 'reminder-item':
@@ -108,6 +112,7 @@ function Shell() {
       <VehicleSheet />
       <Toast />
       <SyncRunner />
+      <TempRunner />
     </div>
   )
 }

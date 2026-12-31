@@ -10,7 +10,7 @@ describe('toSyncRecord', () => {
     expect(Object.keys(toSyncRecord(SAMPLE_RECORD)).sort()).toEqual(
       [
         'amount', 'breakMinutes', 'count', 'date', 'distanceKm', 'endTime', 'id', 'minutes',
-        'parts', 'startTime', 'updatedAt', 'weather',
+        'parts', 'startTime', 'tempMax', 'tempMin', 'updatedAt', 'weather',
       ].sort(),
     )
   })
@@ -49,7 +49,7 @@ describe('isSyncUrl', () => {
 
 describe('sendSample', () => {
   it('見本1件だけを送り、合言葉はURLに入れない', async () => {
-    const f = replying('{"ok":true,"result":"added","version":3}')
+    const f = replying('{"ok":true,"result":"added","version":4}')
     expect(await sendSample(settings, f)).toEqual({ ok: true, result: 'added' })
     const [url, init] = f.mock.calls[0]
     const body = String(init?.body)
@@ -63,12 +63,23 @@ describe('sendSample', () => {
     expect(await sendSample(settings, f)).toEqual({ ok: false, reason: 'old' })
   })
   it('「あとから入力」の印も送り、古い受け取り口なら成功にしない', async () => {
-    const list = toSyncRecords([{ ...SAMPLE_RECORD, enteredLater: true }])
+    const list = toSyncRecords([{ ...SAMPLE_RECORD, temp: undefined, enteredLater: true }])
     expect(list[0].enteredLater).toBe(true)
     expect(list[0]).not.toHaveProperty('memo')
     const reply = (v: string) => replying(`{"ok":true,"result":"updated"${v}}`)
     expect(await sendAll(settings, list, false, reply(''))).toEqual({ ok: false, reason: 'old' })
     expect((await sendAll(settings, list, false, reply(',"version":3'))).ok).toBe(true)
+  })
+  it('気温も送り、気温を捨てる古い受け取り口なら成功にしない', async () => {
+    const list = toSyncRecords([SAMPLE_RECORD])
+    expect(list[0]).toMatchObject({ tempMax: 8.5, tempMin: -1.2 })
+    const reply = (v: number) => replying(`{"ok":true,"result":"updated","version":${v}}`)
+    expect(await sendAll(settings, list, false, reply(3))).toEqual({ ok: false, reason: 'old' })
+    expect((await sendAll(settings, list, false, reply(4))).ok).toBe(true)
+    // 気温の無い記録だけなら、今までの受け取り口のままでよい
+    const none = toSyncRecords([{ ...SAMPLE_RECORD, temp: undefined }])
+    expect(none[0]).not.toHaveProperty('tempMax')
+    expect((await sendAll(settings, none, false, reply(3))).ok).toBe(true)
   })
   it('断られた理由を返す', async () => {
     for (const reason of ['secret', 'setup', 'busy', 'shrink'] as const) {
@@ -102,7 +113,7 @@ describe('sendAll', () => {
     expect(toSyncRecords([...list].reverse())).toEqual(toSyncRecords(list))
   })
   it('全部の記録を送る。減ったことの確認は、頼んだときだけ付く', async () => {
-    const f = replying('{"ok":true,"result":"same"}')
+    const f = replying('{"ok":true,"result":"same","version":4}')
     expect(await sendAll(settings, toSyncRecords(list), false, f)).toEqual({ ok: true, result: 'same' })
     await sendAll(settings, [], true, f)
     const bodies = f.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))

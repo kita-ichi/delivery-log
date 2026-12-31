@@ -23,8 +23,9 @@ import { downloadTextFile } from '../download'
 import { fmtDateFull } from '../format'
 import { ChevronRightIcon, DownloadIcon } from '../icons'
 import { syncSummary, useSyncState } from '../syncSettings'
+import { useTempPlace } from '../tempPlace'
 
-const APP_VERSION = '試作 1.2'
+const APP_VERSION = '試作 1.3'
 
 /** エクスポート行(F-11)。DownloadIcon 付きのボタン */
 function ExportRow(props: { title: string; sub: string; onClick: () => void; disabled: boolean }) {
@@ -50,6 +51,7 @@ interface ReminderDigest {
 export function SettingsScreen() {
   const { vehicles, selectedVehicle, navigate, showToast, waitForReminderSeed } = useApp()
   const syncState = useSyncState()
+  const tempPlace = useTempPlace()
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null)
   const [reminderDigest, setReminderDigest] = useState<ReminderDigest | null>(null)
   const [exporting, setExporting] = useState(false)
@@ -300,6 +302,23 @@ export function SettingsScreen() {
               <div className="grow">
                 <div style={{ fontWeight: 700 }}>表へ送る</div>
                 <div className="sub">{syncSummary(syncState)}</div>
+              </div>
+              <ChevronRightIcon size={18} className="chev" />
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <h2 className="card-h" style={{ margin: '0 4px 8px' }}>
+            気温
+          </h2>
+          <div className="list">
+            <button className="row" onClick={() => navigate({ name: 'temp' })}>
+              <div className="grow">
+                <div style={{ fontWeight: 700 }}>最高・最低気温を自動で入れる</div>
+                <div className="sub">
+                  {tempPlace ? `観測所: ${tempPlace.name}` : '観測所を選ぶと始まります(今は入れていません)'}
+                </div>
               </div>
               <ChevronRightIcon size={18} className="chev" />
             </button>

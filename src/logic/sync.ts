@@ -17,6 +17,9 @@ export interface SyncRecord {
   minutes: number | null
   distanceKm: number | null
   weather: string[]
+  /** 気温が無い記録では、項目ごと無い(表は空になる) */
+  tempMax?: number
+  tempMin?: number
   amount: number
   count: number | null
   parts: EarningPart[]
@@ -43,6 +46,7 @@ export const toSyncRecord = (r: EarningRecord, memoFrom = ''): SyncRecord => ({
   minutes: r.minutes,
   distanceKm: r.distanceKm,
   weather: [...(r.weather ?? [])],
+  ...(r.temp ? { tempMax: r.temp.max, tempMin: r.temp.min } : {}),
   amount: r.amount,
   count: r.count,
   parts: partsOf(r).map(({ service, amount, count }) => ({ service, amount, count })),
@@ -71,6 +75,7 @@ export const SAMPLE_RECORD: EarningRecord = {
     { service: '出前館', amount: 200, count: 2 },
   ],
   weather: ['晴れ', 'くもり'],
+  temp: { max: 8.5, min: -1.2, state: 'day' },
   memo: '=1+1 見本のメモの1行目\n2行目',
   createdAt: '2000-01-01T03:00:00.000Z',
   updatedAt: '2000-01-01T03:00:00.000Z',
@@ -80,14 +85,22 @@ export const SAMPLE_RECORD: EarningRecord = {
 export const isSyncUrl = (url: string): boolean =>
   /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)
 
-/** shrink = 記録が急に減ったので、表の側が止めた / old = 受け取り口が古く、メモなどを入れられない */
+/** shrink = 記録が急に減ったので、表の側が止めた / old = 受け取り口が古く、メモや気温などを入れられない */
 export type SyncFailure = 'old' | 'secret' | 'setup' | 'busy' | 'shrink' | 'offline' | 'rejected'
 
 export type SyncResult =
   | { ok: true; result: 'added' | 'updated' | 'same' }
   | { ok: false; reason: SyncFailure }
 
-function parseReply(text: string, needsNew: boolean): SyncResult {
+/** 送る中身を全部入れられる、受け取り口の版。古い版は、知らない項目を黙って捨てる */
+const neededVersion = (records: readonly SyncRecord[]): number =>
+  records.some((r) => r.tempMax !== undefined)
+    ? 4
+    : records.some((r) => r.memo !== undefined || r.enteredLater)
+      ? 3
+      : 0
+
+function parseReply(text: string, needed: number): SyncResult {
   let v: unknown
   try {
     v = JSON.parse(text)
@@ -96,8 +109,7 @@ function parseReply(text: string, needsNew: boolean): SyncResult {
   }
   const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>
   if (o.ok === true && (o.result === 'added' || o.result === 'updated' || o.result === 'same')) {
-    // 古い受け取り口は、メモと「あとから入力」の印を黙って捨てる
-    if (needsNew && !(typeof o.version === 'number' && o.version >= 3)) return { ok: false, reason: 'old' }
+    if (needed > (typeof o.version === 'number' ? o.version : 0)) return { ok: false, reason: 'old' }
     return { ok: true, result: o.result }
   }
   const reason = o.reason
@@ -128,10 +140,7 @@ async function post(
       cache: 'no-store',
       signal: AbortSignal.timeout(60_000),
     })
-    return parseReply(
-      await res.text(),
-      content.records.some((r) => r.memo !== undefined || r.enteredLater),
-    )
+    return parseReply(await res.text(), neededVersion(content.records))
   } catch {
     return { ok: false, reason: 'offline' }
   }
